@@ -618,6 +618,21 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
 .entry-second small{font-size:14px!important;opacity:.85}
 @media(max-width:700px){.entry-progress-track{height:10px}}
 </style>
+<style>
+/* V24 · panel independiente de velas Forex */
+#fxCandlePanel{margin:12px 0;padding:12px;border:1px solid rgba(22,140,255,.45);border-radius:12px;background:#061a2e;color:#dceaff}
+#fxCandlePanel .fx-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#fxCandlePanel .fx-head select{background:#041525;color:#fff;border:1px solid #236da8;border-radius:6px;padding:7px;max-width:100%}
+#fxCandlePanel .fx-title{font-weight:800;color:#79c8ff}
+#fxCandlePanel .fx-meta{font-size:11px;color:#91b6d3;margin:7px 0}
+#fxCandlePanel .fx-chart-wrap{height:230px;position:relative}
+#fxCandlePanel canvas{width:100%;height:100%;display:block}
+#fxCandlePanel .fx-signal{padding:9px;border-radius:8px;margin-top:8px;font-weight:800;background:#173047;color:#dbeaff}
+#fxCandlePanel .fx-signal.up{background:#075b3e;color:#a8ffcf}
+#fxCandlePanel .fx-signal.down{background:#702238;color:#ffd1dc}
+#fxCandlePanel .fx-ohlc{font-size:11px;color:#9ec9e8;margin-top:6px}
+#fxCandlePanel .fx-warning{font-size:10px;color:#7898b3;margin-top:7px;line-height:1.35}
+</style>
 </head>
 
 <body>
@@ -787,6 +802,29 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
 
 </div>
 
+
+<!-- Analizador independiente de binarias con velas Forex; no altera el bot V24 -->
+<section id="fxCandlePanel">
+  <div class="fx-head">
+    <span class="fx-title">ANÁLISIS BINARIO · VELAS FOREX</span>
+    <select id="fxPair" aria-label="Par de divisas">
+      <option value="frxEURUSD">EUR/USD</option><option value="frxGBPUSD">GBP/USD</option>
+      <option value="frxUSDJPY">USD/JPY</option><option value="frxAUDUSD">AUD/USD</option>
+      <option value="frxUSDCAD">USD/CAD</option><option value="frxUSDCHF">USD/CHF</option>
+      <option value="frxEURGBP">EUR/GBP</option><option value="frxEURJPY">EUR/JPY</option>
+    </select>
+    <select id="fxGranularity" aria-label="Temporalidad">
+      <option value="60">1 minuto</option><option value="300">5 minutos</option>
+      <option value="900">15 minutos</option><option value="3600">1 hora</option>
+    </select>
+    <span id="fxStatus" class="fx-meta">CONECTANDO…</span>
+  </div>
+  <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
+  <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
+  <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
+  <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
+  <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
+</section>
 
 <!-- TOP 3 -->
 
@@ -5492,6 +5530,83 @@ kbtn.onclick=function(){
 try{systemToast.setAttribute('role','status');systemToast.setAttribute('aria-live','polite');}catch(e){}
 try{const st=document.querySelector('.status');if(st)st.setAttribute('aria-live','polite');}catch(e){}
 try{prediction.setAttribute('aria-live','polite');}catch(e){}
+})();
+</script>
+
+<script id="fx-candles-forex-v24">
+(()=>{
+ const ENDPOINT='wss://api.derivws.com/trading/v1/options/ws/public';
+ const $=id=>document.getElementById(id);
+ let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001;
+ const okCandle=c=>c&&Number.isFinite(Number(c.epoch))&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)));
+ function status(t){const e=$('fxStatus');if(e)e.textContent=t;}
+ function candleFrom(x){return {epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),closed:false};}
+ function connect(){
+   const gen=++generation;
+   if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
+   if(sock){try{sock.onclose=null;sock.close();}catch(_){}}
+   pair=$('fxPair')?.value||'frxEURUSD';gran=Number($('fxGranularity')?.value||60);items=[];render();status('CONECTANDO · '+pair);
+   let current;try{current=new WebSocket(ENDPOINT);sock=current;}catch(_){status('ERROR AL ABRIR WEBSOCKET');return;}
+   current.onopen=()=>{
+     if(gen!==generation)return;
+     status('CARGANDO VELAS · '+pair);
+     current.send(JSON.stringify({ticks_history:pair,adjust_start_time:1,count:120,end:'latest',style:'candles',granularity:gran,subscribe:1,req_id:requestId++}));
+   };
+   current.onmessage=ev=>{
+     if(gen!==generation)return;
+     let m;try{m=JSON.parse(ev.data);}catch(_){return;}
+     if(m.error){status('DERIV: '+(m.error.message||'error de datos'));return;}
+     if(Array.isArray(m.candles)){
+       items=m.candles.filter(okCandle).map(candleFrom);
+       if(items.length)items.slice(0,-1).forEach(c=>c.closed=true);
+       status('LIVE · '+pair+' · '+items.length+' velas');render();return;
+     }
+     if(m.ohlc&&okCandle(m.ohlc)){
+       const incoming=candleFrom(m.ohlc),last=items[items.length-1];
+       if(last&&incoming.epoch>last.epoch)last.closed=true;
+       if(last&&incoming.epoch===last.epoch)items[items.length-1]=incoming;
+       else if(!last||incoming.epoch>last.epoch)items.push(incoming);
+       else return;
+       if(items.length>180)items=items.slice(-180);
+       status('LIVE · '+pair+' · '+items.length+' velas');render();
+     }
+   };
+   current.onerror=()=>{if(gen===generation)status('ERROR DE RED · esperando reconexión');};
+   current.onclose=()=>{if(gen!==generation)return;status('DESCONECTADO · reintentando');retryTimer=setTimeout(()=>{if(gen===generation)connect();},3000);};
+ }
+ function ema(v,n){if(v.length<n)return null;const k=2/(n+1);let x=v.slice(0,n).reduce((a,b)=>a+b,0)/n;for(let i=n;i<v.length;i++)x=v[i]*k+x*(1-k);return x;}
+ function analyze(){
+   const closed=items.filter(c=>c.closed);
+   if(closed.length<25)return {kind:'wait',text:'ESPERAR · acumulando al menos 25 velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/25.`};
+   const closes=closed.map(c=>c.close),e9=ema(closes,9),e21=ema(closes,21),a=closed[closed.length-1],b=closed[closed.length-2],c=closed[closed.length-3];
+   let score=0,why=[];
+   if(e9>e21){score++;why.push('EMA 9 sobre EMA 21');}else if(e9<e21){score--;why.push('EMA 9 bajo EMA 21');}
+   const range=Math.max(a.high-a.low,Number.EPSILON),body=a.close-a.open;
+   if(body>0&&body/range>=.45){score++;why.push('vela cerrada alcista con cuerpo amplio');}
+   else if(body<0&&-body/range>=.45){score--;why.push('vela cerrada bajista con cuerpo amplio');}
+   if(a.close>c.close){score++;why.push('cierre reciente ascendente');}else if(a.close<c.close){score--;why.push('cierre reciente descendente');}
+   if(b.close<b.open&&a.close>a.open&&a.close>=b.open&&a.open<=b.close){score++;why.push('posible envolvente alcista');}
+   if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close){score--;why.push('posible envolvente bajista');}
+   const kind=score>=2?'up':score<=-2?'down':'wait';
+   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas',why:why.join(' · ')||'No hay confluencia suficiente.',last:a};
+ }
+ function render(){
+   draw();const a=analyze(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
+   if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
+   if(why)why.textContent='Lectura: '+a.why;
+   if(ohlc&&a.last)ohlc.textContent=`Última vela cerrada · O ${a.last.open} · H ${a.last.high} · L ${a.last.low} · C ${a.last.close}`;
+ }
+ function draw(){
+   const cv=$('fxCandleCanvas');if(!cv)return;const box=cv.getBoundingClientRect();if(box.width<2||box.height<2)return;
+   const dpr=window.devicePixelRatio||1;cv.width=Math.round(box.width*dpr);cv.height=Math.round(box.height*dpr);
+   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);const w=box.width,h=box.height;ctx.clearRect(0,0,w,h);
+   ctx.strokeStyle='rgba(100,160,210,.16)';for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+   const a=items.slice(-60);if(!a.length){ctx.fillStyle='#8fb8d8';ctx.fillText('Esperando velas de '+pair,12,24);return;}
+   let lo=Math.min(...a.map(c=>c.low)),hi=Math.max(...a.map(c=>c.high));if(hi===lo){hi+=1;lo-=1;}
+   const pad=12,ph=h-2*pad,slot=w/a.length,cw=Math.max(2,slot*.62),y=v=>pad+(hi-v)/(hi-lo)*ph;
+   a.forEach((c,i)=>{const x=i*slot+slot/2,up=c.close>=c.open,color=up?'#20e3a2':'#ff5475';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const top=y(Math.max(c.open,c.close)),bottom=y(Math.min(c.open,c.close));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top));});
+ }
+ $('fxPair')?.addEventListener('change',connect);$('fxGranularity')?.addEventListener('change',connect);window.addEventListener('resize',draw);connect();
 })();
 </script>
 
