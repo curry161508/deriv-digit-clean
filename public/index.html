@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -624,6 +625,8 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
 #fxCandlePanel .fx-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 #fxCandlePanel .fx-head select{background:#041525;color:#fff;border:1px solid #236da8;border-radius:6px;padding:7px;max-width:100%}
 #fxCandlePanel .fx-title{font-weight:800;color:#79c8ff}
+#fxCandlePanel .fx-voice{background:#0b4771;color:#e6f5ff;border:1px solid #398ac0;border-radius:7px;padding:7px 10px;font-weight:700}
+#fxCandlePanel .fx-voice[aria-pressed="true"]{background:#075b3e;border-color:#20e3a2}
 #fxCandlePanel .fx-meta{font-size:11px;color:#91b6d3;margin:7px 0}
 #fxCandlePanel .fx-chart-wrap{height:230px;position:relative}
 #fxCandlePanel canvas{width:100%;height:100%;display:block}
@@ -632,6 +635,11 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
 #fxCandlePanel .fx-signal.down{background:#702238;color:#ffd1dc}
 #fxCandlePanel .fx-ohlc{font-size:11px;color:#9ec9e8;margin-top:6px}
 #fxCandlePanel .fx-warning{font-size:10px;color:#7898b3;margin-top:7px;line-height:1.35}
+#fxHistory{margin-top:10px;padding:9px;border:1px solid rgba(85,155,210,.3);border-radius:8px;background:#041426}
+#fxHistory .fx-h-title{font-weight:800;color:#a9d9ff;margin-bottom:6px}
+#fxHistory .fx-h-stats{font-size:12px;color:#d6eaff;margin-bottom:6px}
+#fxHistory .fx-h-list{max-height:130px;overflow:auto;font-size:11px;color:#9fc1db}
+#fxHistory .fx-h-row{padding:3px 0;border-bottom:1px solid rgba(100,160,210,.12)}
 </style>
 </head>
 
@@ -817,12 +825,14 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
       <option value="60">1 minuto</option><option value="300">5 minutos</option>
       <option value="900">15 minutos</option><option value="3600">1 hora</option>
     </select>
+    <button id="fxVoiceToggle" class="fx-voice" type="button" aria-pressed="false">🔊 ACTIVAR VOZ</button>
     <span id="fxStatus" class="fx-meta">CONECTANDO…</span>
   </div>
   <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
   <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
+  <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
   <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
 </section>
 
@@ -5537,15 +5547,42 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 (()=>{
  const ENDPOINT='wss://api.derivws.com/trading/v1/options/ws/public';
  const $=id=>document.getElementById(id);
- let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001;
+ let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001,voiceEnabled=false,lastSpokenKey='',lastSpokenAt=0,historyReady=false,lastClosedEpochSeen=0,pendingForecast=null,fxHistory=[];
  const okCandle=c=>c&&Number.isFinite(Number(c.epoch))&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)));
  function status(t){const e=$('fxStatus');if(e)e.textContent=t;}
+ const HISTORY_KEY='zapia_fx_forex_history_v1';
+ const DB_NAME='zapia_fx_forex_history_db',DB_STORE='settled_signals';
+ function openHistoryDB(){return new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('IndexedDB no disponible'));return;}const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(DB_STORE))db.createObjectStore(DB_STORE,{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('No se pudo abrir almacenamiento'));});}
+ function historyId(r){return r.id||[r.pair,r.gran,r.signalEpoch,r.targetEpoch,r.signal].join('|');}
+ function validHistory(r){const e=r&&(r.epoch??r.targetEpoch??r.signalEpoch);return !!(r&&r.pair&&Number.isFinite(Number(r.gran))&&Number.isFinite(Number(e)));}
+ function normalizeHistory(r){return {...r,epoch:Number(r.epoch??r.targetEpoch??r.signalEpoch),id:historyId(r)};}
+ async function loadHistory(){
+   let local=[];try{const x=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');local=Array.isArray(x)?x.filter(validHistory):[];}catch(_){}
+   try{const db=await openHistoryDB();const all=await new Promise((resolve,reject)=>{const q=db.transaction(DB_STORE,'readonly').objectStore(DB_STORE).getAll();q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);});
+     const merged=new Map();[...all,...local].filter(validHistory).forEach(r=>{const row=normalizeHistory(r);merged.set(row.id,row);});
+     fxHistory=[...merged.values()];
+     if(local.length){const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);local.filter(validHistory).forEach(r=>store.put(normalizeHistory(r)));}
+   }catch(_){fxHistory=local;}
+   renderHistory();
+ }
+ async function saveHistory(record){
+   const row=normalizeHistory(record);
+   try{const db=await openHistoryDB();await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(row);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('No se pudo guardar'));});}
+   catch(_){try{const existing=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');const arr=Array.isArray(existing)?existing:[];const idx=arr.findIndex(r=>historyId(r)===row.id);if(idx>=0)arr[idx]=row;else arr.push(row);localStorage.setItem(HISTORY_KEY,JSON.stringify(arr));}catch(__){}}
+ }
+ function pairHistory(){return fxHistory.filter(r=>r.pair===pair&&Number(r.gran)===gran);}
+ function statsFor(kind){const all=pairHistory().filter(r=>r.signal===kind),a=all.filter(r=>r.actual!=='flat');const wins=a.filter(r=>r.win===true).length;return {n:a.length,wins,losses:a.filter(r=>r.win===false).length,rate:a.length?wins/a.length:0};}
+ function renderHistory(){
+   const rows=pairHistory().slice().reverse(),stats=$('fxHistoryStats'),list=$('fxHistoryList');
+   if(stats){const all=pairHistory(),decided=all.filter(r=>r.actual!=='flat'),w=decided.filter(r=>r.win===true).length,l=decided.filter(r=>r.win===false).length,n=all.length-decided.length,rate=decided.length?Math.round(100*w/decided.length):0;const up=statsFor('up'),down=statsFor('down');stats.textContent=all.length?`${pair} · ${gran/60>=60?(gran/3600)+' h':(gran/60)+' min'}: ${w} aciertos / ${l} fallos / ${n} neutras (${rate}% en velas direccionales). ALZA ${up.wins}/${up.n} · BAJA ${down.wins}/${down.n}.`:`${pair}: todavía sin señales resueltas para esta temporalidad.`;}
+   if(list)list.innerHTML=rows.length?rows.slice(0,15).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'ALZA':'BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · próxima vela ${r.actual==='up'?'alcista':r.actual==='down'?'bajista':'plana'}</div>`).join(''):'Los resultados aparecerán después de cerrar la vela objetivo.';
+ }
  function candleFrom(x){return {epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),closed:false};}
  function connect(){
    const gen=++generation;
    if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
    if(sock){try{sock.onclose=null;sock.close();}catch(_){}}
-   pair=$('fxPair')?.value||'frxEURUSD';gran=Number($('fxGranularity')?.value||60);items=[];render();status('CONECTANDO · '+pair);
+   pair=$('fxPair')?.value||'frxEURUSD';gran=Number($('fxGranularity')?.value||60);items=[];historyReady=false;lastClosedEpochSeen=0;pendingForecast=null;lastSpokenKey='';renderHistory();try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}render();status('CONECTANDO · '+pair);
    let current;try{current=new WebSocket(ENDPOINT);sock=current;}catch(_){status('ERROR AL ABRIR WEBSOCKET');return;}
    current.onopen=()=>{
      if(gen!==generation)return;
@@ -5559,6 +5596,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      if(Array.isArray(m.candles)){
        items=m.candles.filter(okCandle).map(candleFrom);
        if(items.length)items.slice(0,-1).forEach(c=>c.closed=true);
+       historyReady=true;lastClosedEpochSeen=items.filter(c=>c.closed).reduce((m,c)=>Math.max(m,c.epoch),0);pendingForecast=null;primeForecast();
        status('LIVE · '+pair+' · '+items.length+' velas');render();return;
      }
      if(m.ohlc&&okCandle(m.ohlc)){
@@ -5568,6 +5606,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
        else if(!last||incoming.epoch>last.epoch)items.push(incoming);
        else return;
        if(items.length>180)items=items.slice(-180);
+       if(!historyReady){historyReady=true;lastClosedEpochSeen=items.filter(c=>c.closed).reduce((m,c)=>Math.max(m,c.epoch),0);}
        status('LIVE · '+pair+' · '+items.length+' velas');render();
      }
    };
@@ -5587,14 +5626,45 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(a.close>c.close){score++;why.push('cierre reciente ascendente');}else if(a.close<c.close){score--;why.push('cierre reciente descendente');}
    if(b.close<b.open&&a.close>a.open&&a.close>=b.open&&a.open<=b.close){score++;why.push('posible envolvente alcista');}
    if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close){score--;why.push('posible envolvente bajista');}
-   const kind=score>=2?'up':score<=-2?'down':'wait';
-   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas',why:why.join(' · ')||'No hay confluencia suficiente.',last:a};
+   let kind=score>=2?'up':score<=-2?'down':'wait';
+   let whyText=why.join(' · ')||'No hay confluencia suficiente.';
+   if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){whyText+=` · historial de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se baja a ESPERAR`;kind='wait';}else if(hs.n>=10){whyText+=` · historial ${kind==='up'?'ALZA':'BAJA'}: ${Math.round(hs.rate*100)}% (${hs.n})`;}else{whyText+=` · historial de esta dirección aún corto (${hs.n}/10)`;}}
+   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas o historial débil',why:whyText,last:a};
+ }
+ function speakSignal(a){
+   if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+   if(items.filter(c=>c.closed).length<25)return;
+   const key=pair+'|'+gran+'|'+a.kind;if(key===lastSpokenKey)return;
+   const now=Date.now();if(now-lastSpokenAt<3500)return;
+   lastSpokenKey=key;lastSpokenAt=now;
+   const tf=gran===60?'1 minuto':gran===300?'5 minutos':gran===900?'15 minutos':'1 hora';
+   const msg=a.kind==='up'?`Señal de análisis Forex: posible sesgo al alza en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:a.kind==='down'?`Señal de análisis Forex: posible sesgo a la baja en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:`Análisis Forex: esperar, sin señal clara para ${pair}, temporalidad de ${tf}.`;
+   try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){}
+ }
+ function primeForecast(){
+   const closed=items.filter(c=>c.closed);if(!historyReady||closed.length<25)return;
+   const latest=closed[closed.length-1],a=analyze();
+   pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?{pair,gran,signal:a.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
+ }
+ function updateOutcome(a){
+   if(!historyReady)return;
+   const closed=items.filter(c=>c.closed);if(closed.length<25)return;
+   const latest=closed[closed.length-1];if(!latest||latest.epoch<=lastClosedEpochSeen)return;
+   if(pendingForecast&&pendingForecast.targetEpoch===latest.epoch){
+     const actual=latest.close>latest.open?'up':latest.close<latest.open?'down':'flat';
+     const win=actual==='flat'?null:(pendingForecast.signal==='up'&&actual==='up')||(pendingForecast.signal==='down'&&actual==='down');
+     const record={...pendingForecast,actual,win,settledAt:Date.now()};fxHistory.push(record);saveHistory(record);renderHistory();
+   }
+   lastClosedEpochSeen=latest.epoch;
+   const raw=analyze();
+   pendingForecast=(raw.kind==='up'||raw.kind==='down')?{pair,gran,signal:raw.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function render(){
    draw();const a=analyze(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
    if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
    if(why)why.textContent='Lectura: '+a.why;
    if(ohlc&&a.last)ohlc.textContent=`Última vela cerrada · O ${a.last.open} · H ${a.last.high} · L ${a.last.low} · C ${a.last.close}`;
+   updateOutcome(a);speakSignal(a);
  }
  function draw(){
    const cv=$('fxCandleCanvas');if(!cv)return;const box=cv.getBoundingClientRect();if(box.width<2||box.height<2)return;
@@ -5606,7 +5676,15 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const pad=12,ph=h-2*pad,slot=w/a.length,cw=Math.max(2,slot*.62),y=v=>pad+(hi-v)/(hi-lo)*ph;
    a.forEach((c,i)=>{const x=i*slot+slot/2,up=c.close>=c.open,color=up?'#20e3a2':'#ff5475';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const top=y(Math.max(c.open,c.close)),bottom=y(Math.min(c.open,c.close));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top));});
  }
- $('fxPair')?.addEventListener('change',connect);$('fxGranularity')?.addEventListener('change',connect);window.addEventListener('resize',draw);connect();
+ const voiceBtn=$('fxVoiceToggle');
+ voiceBtn?.addEventListener('click',()=>{
+   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){status('VOZ NO DISPONIBLE EN ESTE NAVEGADOR');return;}
+   voiceEnabled=!voiceEnabled;voiceBtn.setAttribute('aria-pressed',String(voiceEnabled));
+   voiceBtn.textContent=voiceEnabled?'🔊 VOZ ACTIVADA · APAGAR':'🔊 ACTIVAR VOZ';
+   if(voiceEnabled){lastSpokenKey='';try{const u=new SpeechSynthesisUtterance('Voz del análisis Forex activada. Avisaré cuando cambie la lectura.');u.lang='es-CL';window.speechSynthesis.cancel();window.speechSynthesis.speak(u);}catch(_){}render();}
+   else{try{window.speechSynthesis.cancel();}catch(_){}}
+ });
+ $('fxPair')?.addEventListener('change',connect);$('fxGranularity')?.addEventListener('change',connect);window.addEventListener('resize',draw);loadHistory();connect();
 })();
 </script>
 
