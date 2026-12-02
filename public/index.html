@@ -1,7 +1,6 @@
 
 
 
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -855,6 +854,8 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
+  <button id="fxVoiceButton" type="button" class="fx-analyze" style="width:100%;margin:6px 0;font-size:12px">🔇 ACTIVAR VOZ DE ENTRADAS FOREX</button>
+  <div class="fx-meta" style="margin-bottom:6px">Toca una vez para habilitar el anuncio hablado de cada entrada.</div>
   <div class="fx-meta" id="fxReasons">AUTO · análisis 10 segundos antes del cierre de cada vela para señalar la próxima vela.</div>
   <div id="fxModelPanel" class="fx-pattern-panel" aria-live="polite">
     <div class="fx-pattern-title">MODELO ML · PRONOSTICA LA DIRECCIÓN DE LA PRÓXIMA VELA</div>
@@ -4648,14 +4649,27 @@ function runManualPrediction(){
 }
 
 
+function syncVoiceButtons(){
+  const onText="🔊 VOZ DE ENTRADAS FOREX: ON",offText="🔇 ACTIVAR VOZ DE ENTRADAS FOREX";
+  const fx=document.getElementById("fxVoiceButton"),main=document.getElementById("voiceButton");
+  if(fx)fx.textContent=voiceEnabled?onText:offText;
+  if(main)main.textContent=voiceEnabled?"🔊 VOZ ACTIVADA":"🔇 VOZ DESACTIVADA";
+}
 const voiceButton=document.getElementById("voiceButton");
 if(voiceButton) voiceButton.onclick=()=>{
-  voiceEnabled=!voiceEnabled;
-  voiceButton.textContent=voiceEnabled?"🔊 VOZ ACTIVADA":"🔇 VOZ DESACTIVADA";
+  voiceEnabled=!voiceEnabled;syncVoiceButtons();
   if(voiceEnabled){
     // Voz iniciada directamente por el toque del usuario.
     try{speechSynthesis.cancel();speechSynthesis.resume();}catch(e){}
     hablar("Voz activada.",true);
+  }else detenerVoz();
+};
+const fxVoiceButton=document.getElementById("fxVoiceButton");
+if(fxVoiceButton)fxVoiceButton.onclick=()=>{
+  voiceEnabled=!voiceEnabled;syncVoiceButtons();
+  if(voiceEnabled){
+    try{speechSynthesis.cancel();speechSynthesis.resume();}catch(e){}
+    hablarPrioridad("Voz de entradas Forex activada.",3,true);
   }else detenerVoz();
 };
 const clockVoiceButton=document.getElementById("clockVoiceButton");
@@ -5840,7 +5854,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  }
  function saveAutoPendings(){try{if(pendingAutoForecasts.length)localStorage.setItem(AUTO_PEND_KEY,JSON.stringify(pendingAutoForecasts));else localStorage.removeItem(AUTO_PEND_KEY);}catch(_){}}
  function markContextAutoPendingsMissed(reason){const keep=[];for(const p of pendingAutoForecasts){if(p.pair===pair&&Number(p.gran)===gran){const r={...p,actual:'missed',win:null,resultQuote:null,settledAt:Date.now(),epoch:lastTick?.epoch||Math.floor(Date.now()/1000),missReason:reason};fxHistory.push(r);saveHistory(r);}else keep.push(p);}pendingAutoForecasts=keep;saveAutoPendings();renderHistory();}
- function speakAutoEntry(f){if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;const side=f.kind==='up'?'al alza':'a la baja',msg=`Entrada ${side} para la próxima vela de ${pairLabel()}.`;try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){}}
+ function speakAutoEntry(f){if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;const side=f.kind==='up'?'al alza':'a la baja',msg=`Entrada ${side} para la próxima vela de ${pairLabel()}.`;hablarPrioridad(msg,3,true);}
  function autoForecastForNextCandle(candle,closeEpoch,secondsLeft){
    const rules=calculateForecast(true),ml=predictCandleModel(candle);let f;const recognized=detectCandlePatterns(items);
    if(!ml.ready)f={kind:'wait',text:'ESPERAR · MODELO SIN DATOS SUFICIENTES',why:`El modelo todavía no da entrada: ${ml.reason}.`};
