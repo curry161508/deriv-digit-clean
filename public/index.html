@@ -854,6 +854,8 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
+  <button id="fxAnalyzeButton" type="button" class="fx-analyze" style="width:100%;margin:6px 0;font-size:13px">🔍 ANALIZAR AHORA (MANUAL)</button>
+  <div class="fx-meta" style="margin-bottom:6px">Analiza la vela actual cuando tú quieras y da la señal para la vela siguiente. Lo más fiable es tocarlo en los últimos 10 s de la vela.</div>
   <button id="fxVoiceButton" type="button" class="fx-analyze" style="width:100%;margin:6px 0;font-size:12px">🔇 ACTIVAR VOZ DE ENTRADAS FOREX</button>
   <div class="fx-meta" style="margin-bottom:6px">Toca una vez para habilitar el anuncio hablado de cada entrada.</div>
   <div class="fx-meta" id="fxReasons">AUTO · análisis 10 segundos antes del cierre de cada vela para señalar la próxima vela.</div>
@@ -868,7 +870,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
     <div id="fxPatternStats" class="fx-pattern-stats">Se muestra como contexto complementario; el modelo aprende con ejemplos.</div>
   </div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div><div style="display:flex;gap:6px;margin-top:6px"><button id="fxExport" type="button" class="fx-analyze" style="flex:1;font-size:9px">EXPORTAR CSV</button><button id="fxClear" type="button" class="fx-analyze" style="flex:1;font-size:9px">BORRAR HISTORIAL</button></div></div>
-  <div class="fx-warning">Análisis automático con cotizaciones en vivo de Deriv · señal para la vela siguiente.</div>
+  <div class="fx-warning">Análisis automático y manual con cotizaciones en vivo de Deriv · señal para la vela siguiente.</div>
 </section>
 
 <!-- TOP 3 -->
@@ -5597,7 +5599,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  const $=id=>document.getElementById(id);
  let sock=null,retryTimer=null,items=[],modelCandles=[],pair='frxEURUSD',gran=60,expirySec=60,generation=0,requestId=3001,historyReady=false,fxStorageReady=false,modelDirty=true,trainedCandleModel=null,lastModelPrediction=null,lastClosedEpochSeen=0,pendingForecast=null,pendingAutoForecasts=[],displayForecast=null,fxHistory=[],lastTick=null,lastMsgAt=Date.now(),lastAnalyzedEpoch=0,lastAutoCandleKey='';
  const PAYOUT=0.85,MIN_RATE=0.55,MIN_N=30,PEND_KEY='zapia_fx_pending_v2',AUTO_PEND_KEY='zapia_fx_auto_next_candle_v1',ALLOWED={60:[60,300],300:[300,900],900:[900],3600:[900]};
- const DB_NAME='zapia_fx_forex_history_db',DB_STORE='settled_signals',HISTORY_KEY='zapia_fx_forex_history_v1',MODEL_CANDLE_PREFIX='zapia_fx_ml_candles_v1',MODEL_MAX_CANDLES=6000,MODEL_MIN_SAMPLES=250,MODEL_MIN_VALIDATION=40,MODEL_MIN_DIRECTIONAL_VALIDATION=20,MODEL_MIN_VALIDATION_ACCURACY=0.55,MODEL_MIN_CONFIDENCE=0.56,MODEL_MIN_MARGIN=0.14;
+ const DB_NAME='zapia_fx_forex_history_db',DB_STORE='settled_signals',HISTORY_KEY='zapia_fx_forex_history_v1',MODEL_CANDLE_PREFIX='zapia_fx_ml_candles_v1',MODEL_MAX_CANDLES=6000,MODEL_MIN_SAMPLES=400,MODEL_MIN_VALIDATION=80,MODEL_MIN_DIRECTIONAL_VALIDATION=60,MODEL_MIN_VALIDATION_ACCURACY=0.53,MODEL_MIN_CONFIDENCE=0.54,MODEL_MIN_MARGIN=0.08;
  const okCandle=c=>c&&Number.isFinite(Number(c.epoch))&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)));
  function status(t){const e=$('fxStatus');if(e)e.textContent=t;}
  function durationName(){return gran===60?'1 minuto':gran===300?'5 minutos':gran===900?'15 minutos':'1 hora';}
@@ -5610,7 +5612,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  function pairHistory(){return fxHistory.filter(r=>r.pair===pair&&Number(r.gran)===gran&&(r.autoNextCandle?Number(r.expirySec)===gran:Number(r.expirySec||r.gran)===expirySec));}
  function isDirectionalResult(r){return r&&(r.actual==='up'||r.actual==='down');}
  function statsFor(kind,mode){const a=pairHistory().filter(r=>r.signal===kind&&(!mode||r.mode===mode)&&isDirectionalResult(r));const wins=a.filter(r=>r.win===true).length;return {n:a.length,wins,losses:a.filter(r=>r.win===false).length,rate:a.length?wins/a.length:0};}
- const PATTERN_MIN_N=20;
+ const PATTERN_MIN_N=20;let manualKey='',manualAt=0;
  function patternStats(patternKey,kind){const a=pairHistory().filter(r=>r.patternKey===patternKey&&r.signal===kind&&isDirectionalResult(r));const wins=a.filter(r=>r.win===true).length;return {n:a.length,wins,losses:a.filter(r=>r.win===false).length,rate:a.length?wins/a.length:0};}
  function renderHistory(){
    const all=pairHistory(),rows=all.slice().reverse(),stats=$('fxHistoryStats'),list=$('fxHistoryList');
@@ -5620,8 +5622,8 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      const by=m=>{const x=d.filter(r=>r.mode===m);return x.length?`${m} ${x.filter(r=>r.win).length}/${x.length}`:null;};
      const isAuto=true,context='próxima vela';
      stats.textContent=(all.length?`${pair} · vela ${durationName()} · ${context}: ${d.length} evaluados (${w}✔/${l}✘, ${rate}%) · neto ${net} u · ${['tendencia','lateral'].map(by).filter(Boolean).join(' · ')||'sin modo'} · ${n} neutros${missed?` · ${missed} sin evaluar`:''}`:`${pair} · vela ${durationName()} · próxima vela: todavía sin resultados evaluados`)+(autoPendings.length?` · EN CURSO: ${autoPendings.length} predicción(es)`:pending?` · EN CURSO: ${pending.signal==='up'?'ALZA':'BAJA'} (${pending.mode||'-'})`:'');}
-   const pendingRow=autoPendings.map(r=>`<div class="fx-h-row">⏳ AUTOMÁTICO EN CURSO · próxima vela: ${r.signal==='up'?'ALZA':'BAJA'} · patrón ${r.patternName||'sin patrón definido'} · pendiente de apertura/cierre</div>`).join('')+(pending?`<div class="fx-h-row">⏳ EN CURSO · ${pending.signal==='up'?'POSIBLE ALZA':'POSIBLE BAJA'} · ${pending.mode||''} · precio inicial ${Number(pending.entryQuote||0)}</div>`:'');
-   if(list)list.innerHTML=pendingRow+(rows.length?rows.slice(0,20).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch)*1000).toLocaleString('es-CL')} · ${r.autoNextCandle?'PRÓXIMA VELA · ':''}${r.signal==='up'?'ALZA':'BAJA'} · ${r.mode||'-'}${r.patternName?` · ${r.patternName}`:''}${r.modelConfidence?` · ML ${Math.round(r.modelConfidence*100)}%` :''}${r.adx?` · ADX ${r.adx} RSI ${r.rsi}`:''} · ${r.actual==='missed'?'⚪ SIN EVALUAR · faltó cotización':r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · ${Number(r.entryQuote||0)} → ${Number(r.resultQuote||0)}</div>`).join(''):(pending||autoPendings.length?'':'Los resultados automáticos se guardarán al cerrar la vela siguiente.'));
+   const pendingRow=autoPendings.map(r=>`<div class="fx-h-row">⏳ ${r.manual?'MANUAL':'AUTOMÁTICO'} EN CURSO · próxima vela: ${r.signal==='up'?'ALZA':'BAJA'} · patrón ${r.patternName||'sin patrón definido'} · pendiente de apertura/cierre</div>`).join('')+(pending?`<div class="fx-h-row">⏳ EN CURSO · ${pending.signal==='up'?'POSIBLE ALZA':'POSIBLE BAJA'} · ${pending.mode||''} · precio inicial ${Number(pending.entryQuote||0)}</div>`:'');
+   if(list)list.innerHTML=pendingRow+(rows.length?rows.slice(0,20).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch)*1000).toLocaleString('es-CL')} · ${r.manual?'MANUAL · ':''}${r.autoNextCandle?'PRÓXIMA VELA · ':''}${r.signal==='up'?'ALZA':'BAJA'} · ${r.mode||'-'}${r.patternName?` · ${r.patternName}`:''}${r.modelConfidence?` · ML ${Math.round(r.modelConfidence*100)}%` :''}${r.adx?` · ADX ${r.adx} RSI ${r.rsi}`:''} · ${r.actual==='missed'?'⚪ SIN EVALUAR · faltó cotización':r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · ${Number(r.entryQuote||0)} → ${Number(r.resultQuote||0)}</div>`).join(''):(pending||autoPendings.length?'':'Los resultados automáticos se guardarán al cerrar la vela siguiente.'));
    renderPatternPanel();
  }
  async function loadHistory(){
@@ -5781,10 +5783,10 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const f={adx:+adx.toFixed(1),rsi:+rsi.toFixed(1),sup:sup?sup.p:null,res:res?res.p:null,pattern,patternKey:pattern?.key||null,patternName:pattern?.name||null};
    const wait=(why,mode)=>({...f,kind:'wait',mode,text:'PRONÓSTICO: ESPERAR · SIN VENTAJA CLARA',why,last:a});
    if(a.high-a.low>3*atr)return wait('pico de volatilidad en la última vela (>3×ATR)','-');
-   if(ind.lowVol)return wait('volatilidad muy baja (ATR por debajo de la mitad del promedio)','-');
+   
    let kind='wait',mode,why=[];
    if(adx>=25){
-     mode='tendencia';const dir=e9>e21&&pdi>mdi?1:e9<e21&&pdi<mdi?-1:0;
+     mode='tendencia';if(ind.lowVol)return wait('volatilidad muy baja para operar tendencia',mode);const dir=e9>e21&&pdi>mdi?1:e9<e21&&pdi<mdi?-1:0;
      if(!dir)return wait(`ADX ${f.adx} pero EMA y DI no coinciden`,mode);
      let s=2;why.push(`ADX ${f.adx} · tendencia ${dir>0?'alcista':'bajista'} (EMA 9/21 y DI)`);
      if(dir*body>0&&dir*body/range>=.45){s++;why.push('vela a favor con cuerpo amplio');}
@@ -5796,16 +5798,18 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      kind=dir>0?'up':'down';
    }else{
      mode='lateral';const lowT=nearS?sup.n+1:0,hiT=nearR?res.n+1:0;
-     const rejUp=body>0||(Math.min(a.open,a.close)-a.low)>=.4*range,rejDn=body<0||(a.high-Math.max(a.open,a.close))>=.4*range;
-     if(adx>=20&&!nearS&&!nearR)return wait(`ADX ${f.adx} en zona de transición y sin nivel cercano`,mode);
-     if(nearS&&lowT<=2&&rsi<40&&rejUp){kind='up';why.push(`lateral (ADX ${f.adx}) · ${lowT}.º toque de soporte ${sup.p.toFixed(dp)} con rechazo, RSI ${f.rsi}`);}
-     else if(nearR&&hiT<=2&&rsi>60&&rejDn){kind='down';why.push(`lateral (ADX ${f.adx}) · ${hiT}.º toque de resistencia ${res.p.toFixed(dp)} con rechazo, RSI ${f.rsi}`);}
+     const rejUp=body>0||(Math.min(a.open,a.close)-a.low)>=.35*range,rejDn=body<0||(a.high-Math.max(a.open,a.close))>=.35*range;
+     const toLow=a.low<=ind.bbL+0.15*atr,toHigh=a.high>=ind.bbU-0.15*atr;
+     if(nearS&&lowT<=2&&rsi<45&&rejUp){kind='up';why.push(`lateral (ADX ${f.adx}) · ${lowT}.º toque de soporte ${sup.p.toFixed(dp)} con rechazo, RSI ${f.rsi}`);}
+     else if(nearR&&hiT<=2&&rsi>55&&rejDn){kind='down';why.push(`lateral (ADX ${f.adx}) · ${hiT}.º toque de resistencia ${res.p.toFixed(dp)} con rechazo, RSI ${f.rsi}`);}
      else if((nearS&&lowT>=3)||(nearR&&hiT>=3))return wait(`${Math.max(lowT,hiT)}.º toque del nivel: riesgo de ruptura; espera ruptura y pullback`,mode);
-     else if(a.close<=ind.bbL&&rsi<30){kind='up';why.push(`lateral · cierre bajo Bollinger inferior con RSI ${f.rsi}`);}
-     else if(a.close>=ind.bbU&&rsi>70){kind='down';why.push(`lateral · cierre sobre Bollinger superior con RSI ${f.rsi}`);}
+     else if(toLow&&rsi<40&&rejUp){kind='up';why.push(`lateral · toca Bollinger inferior con rechazo, RSI ${f.rsi}`);}
+     else if(toHigh&&rsi>60&&rejDn){kind='down';why.push(`lateral · toca Bollinger superior con rechazo, RSI ${f.rsi}`);}
+     else if(rsi<30&&rejUp){kind='up';why.push(`lateral · RSI ${f.rsi} sobrevendido con vela de rechazo`);}
+     else if(rsi>70&&rejDn){kind='down';why.push(`lateral · RSI ${f.rsi} sobrecomprado con vela de rechazo`);}
      else return wait(`lateral (ADX ${f.adx}) sin toque de nivel ni extremo de RSI/Bollinger`,mode);
    }
-   if(pattern&&pattern.direction!==kind)return wait(`${why.join(' · ')} · patrón ${pattern.name} apunta en sentido contrario`,mode);
+   if(pattern&&pattern.direction&&pattern.direction!==kind)return wait(`${why.join(' · ')} · patrón ${pattern.name} apunta en sentido contrario`,mode);
    const hs=statsFor(kind,mode);
    if(hs.n>=MIN_N&&hs.rate<MIN_RATE)return wait(`${why.join(' · ')} · pero el histórico de ${mode}/${kind==='up'?'alza':'baja'} es ${Math.round(hs.rate*100)}% (${hs.n}), bajo el ${Math.round(MIN_RATE*100)}% necesario`,mode);
    if(pattern){
@@ -5830,18 +5834,18 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  function savePending(){try{if(pendingForecast)localStorage.setItem(PEND_KEY,JSON.stringify(pendingForecast));else localStorage.removeItem(PEND_KEY);}catch(_){}}
  function speakForecast(f){if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){status('VOZ NO DISPONIBLE EN ESTE NAVEGADOR');return;}const direction=f.kind==='up'?'posible alza':f.kind==='down'?'posible a la baja':'esperar, sin dirección clara';const msg=`Pronóstico para ${pairLabel()}, expiración de ${expiryName()}: ${direction}.`;try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){status('NO SE PUDO REPRODUCIR LA VOZ');}}
  function runManualAnalysis(){
-   if(pendingForecast&&lastTick&&lastTick.epoch<pendingForecast.targetEpoch){status(`PRONÓSTICO EN CURSO · espera ${expiryName()} para registrar su resultado`);return;}
-   if(!(ALLOWED[gran]||[]).includes(expirySec)){status('EXPIRACIÓN NO COHERENTE CON LA VELA ELEGIDA');return;}
-   if(!historyReady||!items.length){const f={kind:'wait',text:'ESPERAR · todavía no hay datos en vivo',why:'Espera que el estado muestre LIVE y vuelve a tocar ANALIZAR.'};displayForecast=f;render();speakForecast(f);return;}
+   if(!historyReady||!fxStorageReady||!items.length){status('MANUAL · todavía no hay datos en vivo; espera el estado LIVE');return;}
    if(Date.now()-lastMsgAt>30000){status('SIN DATOS RECIENTES · ¿MERCADO CERRADO?');return;}
-   const lc=items.filter(c=>c.closed).slice(-1)[0];
-   if(lc&&lc.epoch===lastAnalyzedEpoch){status('YA ANALIZASTE ESTA VELA · ESPERA A QUE CIERRE LA SIGUIENTE');return;}
-   const f=calculateForecast();displayForecast=f;if(lc)lastAnalyzedEpoch=lc.epoch;
-   if(f.kind==='up'||f.kind==='down'){
-     if(!lastTick){f.kind='wait';f.text='ESPERAR · falta cotización en vivo';f.why='Aún no llega una cotización actual para medir la expiración del pronóstico.';pendingForecast=null;}
-     else pendingForecast={pair,gran,expirySec,signal:f.kind,mode:f.mode,patternKey:f.patternKey||null,patternName:f.patternName||null,patternList:(f.patterns||[]).map(p=>p.key),adx:f.adx,rsi:f.rsi,entryQuote:lastTick.quote,createdAt:Date.now(),signalEpoch:lastTick.epoch,targetEpoch:lastTick.epoch+expirySec,id:`fx|${pair}|${gran}|${expirySec}|${Date.now()}`};
-   }else pendingForecast=null;
-   savePending();render();renderHistory();speakForecast(f);
+   if(!lastTick||Date.now()-(lastTick.receivedAt||0)>4000){status('MANUAL · esperando una cotización fresca, intenta de nuevo');return;}
+   if(modelDirty)trainCandleModel();
+   const now=marketNowEpoch(),active=items[items.length-1];
+   if(!active||active.closed||now===null){status('MANUAL · espera a que abra la vela actual');return;}
+   const closeEpoch=Number(active.epoch)+gran,secondsLeft=closeEpoch-now,key=`${pair}|${gran}|${active.epoch}`;
+   if(secondsLeft<2){status('MANUAL · la vela cierra en menos de 2 s; espera la siguiente');return;}
+   if(Date.now()-manualAt<3000){status('MANUAL · espera unos segundos entre análisis');return;}
+   manualAt=Date.now();
+   autoForecastForNextCandle(active,closeEpoch,secondsLeft,true);
+   if(displayForecast&&secondsLeft>15){displayForecast.why+=` · aviso: a la vela le quedan ${Math.round(secondsLeft)} s y aún puede cambiar; la lectura es más fiable en los últimos 10 s`;render();}
  }
  function settleOutcome(tick){
    const p=pendingForecast;if(!p||!tick)return;
@@ -5855,20 +5859,21 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  function saveAutoPendings(){try{if(pendingAutoForecasts.length)localStorage.setItem(AUTO_PEND_KEY,JSON.stringify(pendingAutoForecasts));else localStorage.removeItem(AUTO_PEND_KEY);}catch(_){}}
  function markContextAutoPendingsMissed(reason){const keep=[];for(const p of pendingAutoForecasts){if(p.pair===pair&&Number(p.gran)===gran){const r={...p,actual:'missed',win:null,resultQuote:null,settledAt:Date.now(),epoch:lastTick?.epoch||Math.floor(Date.now()/1000),missReason:reason};fxHistory.push(r);saveHistory(r);}else keep.push(p);}pendingAutoForecasts=keep;saveAutoPendings();renderHistory();}
  function speakAutoEntry(f){if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;const side=f.kind==='up'?'al alza':'a la baja',msg=`Entrada ${side} para la próxima vela de ${pairLabel()}.`;hablarPrioridad(msg,3,true);}
- function autoForecastForNextCandle(candle,closeEpoch,secondsLeft){
+ function autoForecastForNextCandle(candle,closeEpoch,secondsLeft,manual=false){
    const rules=calculateForecast(true),ml=predictCandleModel(candle);let f;const recognized=detectCandlePatterns(items);
-   if(!ml.ready)f={kind:'wait',text:'ESPERAR · MODELO SIN DATOS SUFICIENTES',why:`El modelo todavía no da entrada: ${ml.reason}.`};
-   else if(!ml.strong)f={kind:'wait',text:'ESPERAR · MODELO SIN CONFIANZA SUFICIENTE',why:`Probabilidades: alza ${Math.round(ml.probs[2]*100)}%, baja ${Math.round(ml.probs[0]*100)}%, neutra ${Math.round(ml.probs[1]*100)}%; no alcanza el umbral o la diferencia mínima.`};
-   else if((rules.kind==='up'||rules.kind==='down')&&rules.kind!==ml.direction)f={kind:'wait',text:'ESPERAR · MODELO E INDICADORES EN DESACUERDO',why:`El modelo inclina ${ml.direction==='up'?'alza':'baja'} pero el análisis técnico apunta ${rules.kind==='up'?'alza':'baja'}; no se emite entrada.`};
-   else f={...rules,kind:ml.direction,text:ml.direction==='up'?'ENTRADA AL ALZA · PRÓXIMA VELA':'ENTRADA A LA BAJA · PRÓXIMA VELA',why:`MODELO ENTRENADO · alza ${Math.round(ml.probs[2]*100)}% · baja ${Math.round(ml.probs[0]*100)}% · neutra ${Math.round(ml.probs[1]*100)}% · confianza ${Math.round(ml.confidence*100)}% · margen ${Math.round(ml.margin*100)}%. ${rules.why||'lectura técnica sin señal independiente'}`};
+   const rk=(rules.kind==='up'||rules.kind==='down')?rules.kind:null,mlOk=ml.ready&&ml.strong,mp=ml.probs?`alza ${Math.round(ml.probs[2]*100)}% · baja ${Math.round(ml.probs[0]*100)}%`:'';
+   if(mlOk&&rk&&rk!==ml.direction)f={kind:'wait',text:'ESPERAR · MODELO E INDICADORES EN DESACUERDO',why:`El modelo inclina ${ml.direction==='up'?'alza':'baja'} pero el análisis técnico apunta ${rk==='up'?'alza':'baja'}; no se emite entrada.`};
+   else if(mlOk)f={...rules,kind:ml.direction,text:ml.direction==='up'?'ENTRADA AL ALZA · PRÓXIMA VELA':'ENTRADA A LA BAJA · PRÓXIMA VELA',why:`MODELO ENTRENADO · alza ${Math.round(ml.probs[2]*100)}% · baja ${Math.round(ml.probs[0]*100)}% · neutra ${Math.round(ml.probs[1]*100)}% · confianza ${Math.round(ml.confidence*100)}% · margen ${Math.round(ml.margin*100)}%. ${rules.why||'lectura técnica sin señal independiente'}`};
+   else if(rk)f={...rules,kind:rk,text:rk==='up'?'ENTRADA AL ALZA · PRÓXIMA VELA':'ENTRADA A LA BAJA · PRÓXIMA VELA',why:`SEÑAL TÉCNICA (${rules.mode}) · ${rules.why} · modelo: ${ml.ready?'sin confianza suficiente ('+mp+')':'aún sin validar'}`};
+   else f={kind:'wait',text:'ESPERAR · SIN VENTAJA CLARA',why:`${rules.why||'sin señal técnica'}${ml.ready?' · modelo sin confianza suficiente ('+mp+')':' · modelo aún sin validar: '+(ml.reason||'')}`};
    f.modelProbabilities=ml.probs||null;f.modelConfidence=ml.confidence||0;f.modelMargin=ml.margin||0;f.modelSamples=ml.state?.samples||0;f.modelValidationAccuracy=ml.state?.validation?.directionalAccuracy||0;f.mlDirection=ml.direction||null;f.patterns=recognized;f.patternKey=recognized.find(p=>p.direction)?.key||f.patternKey||null;f.patternName=recognized.map(p=>p.name).join(' + ')||f.patternName||null;
    f.patterns=recognized;f.autoNextCandle=true;f.analysisCandleEpoch=candle.epoch;f.secondsBeforeClose=secondsLeft;
-   f.why=(f.why?f.why+' · ':'')+`análisis automático ${secondsLeft.toFixed(1)} s antes del cierre; objetivo: vela siguiente`;
+   f.why=(f.why?f.why+' · ':'')+`${manual?'análisis manual':'análisis automático'} ${secondsLeft.toFixed(1)} s antes del cierre; objetivo: vela siguiente`;
    renderMLStatus(ml.probs?ml:null);
    if(f.kind==='up'||f.kind==='down'){
      f.text=f.kind==='up'?'ENTRADA AL ALZA · PRÓXIMA VELA':'ENTRADA A LA BAJA · PRÓXIMA VELA';
      if(lastTick){
-       const p={pair,gran,expirySec:gran,signal:f.kind,mode:f.mode,patternKey:f.patternKey||null,patternName:f.patternName||null,adx:f.adx,rsi:f.rsi,modelProbabilities:f.modelProbabilities||null,modelConfidence:f.modelConfidence||0,modelMargin:f.modelMargin||0,modelSamples:f.modelSamples||0,modelValidationAccuracy:f.modelValidationAccuracy||0,automatic:true,autoNextCandle:true,analysisCandleEpoch:candle.epoch,analysisSecondsBeforeClose:secondsLeft,entryEpoch:closeEpoch,targetEpoch:closeEpoch+gran,entryQuote:null,entryObservedEpoch:null,prevQuote:null,createdAt:Date.now(),signalEpoch:lastTick.epoch,id:`fxnext|${pair}|${gran}|${candle.epoch}`};
+       const p={pair,gran,expirySec:gran,signal:f.kind,mode:f.mode,patternKey:f.patternKey||null,patternName:f.patternName||null,adx:f.adx,rsi:f.rsi,modelProbabilities:f.modelProbabilities||null,modelConfidence:f.modelConfidence||0,modelMargin:f.modelMargin||0,modelSamples:f.modelSamples||0,modelValidationAccuracy:f.modelValidationAccuracy||0,automatic:!manual,manual,autoNextCandle:true,analysisCandleEpoch:candle.epoch,analysisSecondsBeforeClose:secondsLeft,entryEpoch:closeEpoch,targetEpoch:closeEpoch+gran,entryQuote:null,entryObservedEpoch:null,prevQuote:null,createdAt:Date.now(),signalEpoch:lastTick.epoch,id:`${manual?'fxmanual':'fxnext'}|${pair}|${gran}|${candle.epoch}`};
        pendingAutoForecasts=pendingAutoForecasts.filter(x=>x.id!==p.id);pendingAutoForecasts.push(p);saveAutoPendings();
        f.why+=` · entrada prevista en el cambio de vela (${durationName()})`;
        status(`ENTRADA ${f.kind==='up'?'AL ALZA':'A LA BAJA'} · PRÓXIMA VELA · ${pair}`);speakAutoEntry(f);
@@ -5930,7 +5935,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  $('fxPair')?.addEventListener('change',()=>{if(pendingForecast&&lastTick&&lastTick.epoch<pendingForecast.targetEpoch){$('fxPair').value=pair;status('ESPERA A QUE TERMINE LA EXPIRACIÓN ACTUAL ANTES DE CAMBIAR EL PAR');return;}markContextAutoPendingsMissed('se cambió de par antes del cierre de la vela siguiente');connect();});
  $('fxGranularity')?.addEventListener('change',()=>{if(pendingForecast&&lastTick&&lastTick.epoch<pendingForecast.targetEpoch){$('fxGranularity').value=String(gran);status('ESPERA A QUE TERMINE LA EXPIRACIÓN ACTUAL ANTES DE CAMBIAR LA VELA');return;}markContextAutoPendingsMissed('se cambió la temporalidad antes del cierre de la vela siguiente');connect();});
  $('fxExpiry')?.addEventListener('change',()=>{expirySec=Number($('fxExpiry')?.value||60);renderHistory();render();});
- $('fxExport')?.addEventListener('click',exportCSV);$('fxClear')?.addEventListener('click',clearHistory);
+ $('fxAnalyzeButton')?.addEventListener('click',runManualAnalysis);$('fxExport')?.addEventListener('click',exportCSV);$('fxClear')?.addEventListener('click',clearHistory);
  window.addEventListener('resize',()=>{draw();drawOverlay();});
  try{const p=JSON.parse(localStorage.getItem(PEND_KEY)||'null');if(p&&p.pair&&Date.now()/1000<p.targetEpoch+120){pendingForecast=p;$('fxPair').value=p.pair;$('fxGranularity').value=String(p.gran);if($('fxExpiry'))$('fxExpiry').value=String(p.expirySec);}else localStorage.removeItem(PEND_KEY);}catch(_){}
  try{const a=JSON.parse(localStorage.getItem(AUTO_PEND_KEY)||'[]');pendingAutoForecasts=Array.isArray(a)?a.filter(p=>p&&p.autoNextCandle&&Number.isFinite(Number(p.targetEpoch))&&Date.now()/1000<Number(p.targetEpoch)+120):[];saveAutoPendings();}catch(_){pendingAutoForecasts=[];}
@@ -5942,4 +5947,5 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
+
 
