@@ -842,7 +842,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
   <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
-  <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
+  <div class="fx-warning">Análisis manual con cotizaciones en vivo de Deriv · sin ejecución de contratos.</div>
 </section>
 
 <!-- TOP 3 -->
@@ -5571,8 +5571,10 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  function statsFor(kind){const a=pairHistory().filter(r=>r.signal===kind&&r.actual!=='flat');const wins=a.filter(r=>r.win===true).length;return {n:a.length,wins,losses:a.filter(r=>r.win===false).length,rate:a.length?wins/a.length:0};}
  function renderHistory(){
    const rows=pairHistory().slice().reverse(),stats=$('fxHistoryStats'),list=$('fxHistoryList');
-   if(stats){const all=pairHistory(),decided=all.filter(r=>r.actual!=='flat'),w=decided.filter(r=>r.win===true).length,l=decided.filter(r=>r.win===false).length,n=all.length-decided.length,rate=decided.length?Math.round(100*w/decided.length):0;const up=statsFor('up'),down=statsFor('down');stats.textContent=all.length?`${pair} · expiración ${expiryName()} (velas ${durationName()}): ${w} aciertos / ${l} fallos / ${n} neutras (${rate}% en velas direccionales). ALZA ${up.wins}/${up.n} · BAJA ${down.wins}/${down.n}.`:`${pair}: todavía sin pronósticos resueltos para expiración ${expiryName()}.`;}
-   if(list)list.innerHTML=rows.length?rows.slice(0,20).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'POSIBLE ALZA':'POSIBLE BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · variación al expirar ${Number(r.entryQuote||0)} → ${Number(r.resultQuote||0)}</div>`).join(''):'Los resultados se guardarán al cumplirse la expiración elegida.';
+   const pending=pendingForecast&&pendingForecast.pair===pair&&Number(pendingForecast.gran)===gran&&Number(pendingForecast.expirySec)===expirySec?pendingForecast:null;
+   if(stats){const all=pairHistory(),decided=all.filter(r=>r.actual!=='flat'),w=decided.filter(r=>r.win===true).length,l=decided.filter(r=>r.win===false).length,n=all.length-decided.length,rate=decided.length?Math.round(100*w/decided.length):0;const up=statsFor('up'),down=statsFor('down');const summary=all.length?`${pair} · vela ${durationName()} · expiración ${expiryName()}: ${decided.length} evaluados (${w} aciertos / ${l} fallos, ${rate}%) · ${n} neutros · ALZA ${up.wins}/${up.n} · BAJA ${down.wins}/${down.n}`:`${pair} · vela ${durationName()} · expiración ${expiryName()}: todavía sin resultados evaluados`;stats.textContent=summary+(pending?` · EN CURSO: ${pending.signal==='up'?'ALZA':'BAJA'}, esperando vencimiento.`:'');}
+   const pendingRow=pending?`<div class="fx-h-row">⏳ EN CURSO · ${pending.signal==='up'?'POSIBLE ALZA':'POSIBLE BAJA'} · precio inicial ${Number(pending.entryQuote)} · esperando expiración</div>`:'';
+   if(list)list.innerHTML=pendingRow+(rows.length?rows.slice(0,20).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'POSIBLE ALZA':'POSIBLE BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · variación al expirar ${Number(r.entryQuote||0)} → ${Number(r.resultQuote||0)}</div>`).join(''):(pending?'':'Los resultados se guardarán al cumplirse la expiración elegida.'));
  }
  async function loadHistory(){
    let local=[];try{const x=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');local=Array.isArray(x)?x.filter(validHistory):[];}catch(_){}
@@ -5607,11 +5609,11 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){explanation+=` · histórico ${Math.round(hs.rate*100)}% (${hs.n}); señal débil, se recomienda esperar`;kind='wait';}else if(hs.n>=10)explanation+=` · histórico de esa dirección ${Math.round(hs.rate*100)}% (${hs.n} resultados)`;else explanation+=` · historial aún corto (${hs.n}/10 resultados de esa dirección)`;}
    return {kind,text:kind==='up'?'PRONÓSTICO: POSIBLE ALZA':kind==='down'?'PRONÓSTICO: POSIBLE A LA BAJA':'PRONÓSTICO: ESPERAR · SIN DIRECCIÓN CLARA',why:explanation,last:a};
  }
- function speakForecast(f){if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){status('VOZ NO DISPONIBLE EN ESTE NAVEGADOR');return;}const direction=f.kind==='up'?'posible alza':f.kind==='down'?'posible a la baja':'esperar, sin dirección clara';const msg=`Pronóstico para ${pairLabel()}, expiración de ${expiryName()}: ${direction}. Es un pronóstico, no una certeza.`;try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){status('NO SE PUDO REPRODUCIR LA VOZ');}}
+ function speakForecast(f){if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){status('VOZ NO DISPONIBLE EN ESTE NAVEGADOR');return;}const direction=f.kind==='up'?'posible alza':f.kind==='down'?'posible a la baja':'esperar, sin dirección clara';const msg=`Pronóstico para ${pairLabel()}, expiración de ${expiryName()}: ${direction}.`;try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){status('NO SE PUDO REPRODUCIR LA VOZ');}}
  function runManualAnalysis(){if(pendingForecast&&lastTick&&lastTick.epoch<pendingForecast.targetEpoch){status(`PRONÓSTICO EN CURSO · espera ${expiryName()} para registrar su resultado`);return;}if(!historyReady||!items.length){const f={kind:'wait',text:'ESPERAR · todavía no hay datos en vivo',why:'Espera que el estado muestre LIVE y vuelve a tocar ANALIZAR.'};displayForecast=f;render();speakForecast(f);return;}
    const f=calculateForecast();displayForecast=f;
    if(f.kind==='up'||f.kind==='down'){if(!lastTick){f.kind='wait';f.text='ESPERAR · falta cotización en vivo';f.why='Aún no llega una cotización actual para medir la expiración del pronóstico.';displayForecast=f;pendingForecast=null;}else{pendingForecast={pair,gran,expirySec,signal:f.kind,entryQuote:lastTick.quote,createdAt:Date.now(),signalEpoch:lastTick.epoch,targetEpoch:lastTick.epoch+expirySec,id:`fx|${pair}|${gran}|${expirySec}|${Date.now()}`};}}else pendingForecast=null;
-   render();speakForecast(f);
+   render();renderHistory();speakForecast(f);
  }
  function settleOutcome(tick){if(!pendingForecast||!tick||tick.epoch<pendingForecast.targetEpoch)return;const actual=tick.quote>pendingForecast.entryQuote?'up':tick.quote<pendingForecast.entryQuote?'down':'flat';const win=actual==='flat'?null:(pendingForecast.signal===actual);const record={...pendingForecast,actual,win,resultQuote:tick.quote,settledAt:Date.now(),epoch:tick.epoch};fxHistory.push(record);saveHistory(record);pendingForecast=null;renderHistory();status(`PRONÓSTICO EVALUADO · ${win===null?'NEUTRO':win?'ACIERTO':'FALLO'} · expiró ${expiryName()}`);}
  function draw(){const cv=$('fxCandleCanvas');if(!cv)return;const box=cv.getBoundingClientRect();if(box.width<2||box.height<2)return;const dpr=window.devicePixelRatio||1;cv.width=Math.round(box.width*dpr);cv.height=Math.round(box.height*dpr);const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);const w=box.width,h=box.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle='rgba(100,160,210,.16)';for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
@@ -5626,3 +5628,4 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
+
