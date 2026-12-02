@@ -6,7 +6,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SCANNER AZUL // MULTIWINDOW DIGIT ENGINE · V25</title>
+<title>SCANNER AZUL // MULTIWINDOW DIGIT ENGINE · SB27</title>
 
 <style>
 :root{
@@ -1851,6 +1851,16 @@ function registerTickSync(tick){
   }else{
     syncIntegrity=Math.max(0,syncIntegrity-25);
     hardSyncLock(check.reason);
+    /* Si el rechazo fue por una pausa/salto o tick atrasado, toma este tick
+       (si su precio/época son utilizables y no retrocede) como nueva ancla.
+       No lo procesa ni lo cuenta: exige otros 5 ticks válidos consecutivos. */
+    const continuityFault=/interrupción de flujo|salto temporal de tick|tick atrasado/.test(check.reason||'');
+    const anchorPrecision=tickPrecision(tick),anchorQuote=normalizedQuote(tick,anchorPrecision);
+    if(continuityFault&&Number.isFinite(epoch)&&epoch>0&&
+       (lastTickEpochMs===0||epoch>=lastTickEpochMs)&&anchorPrecision!==null&&Number.isFinite(anchorQuote)){
+      lastTickEpochMs=epoch;
+      lastTickKey=String(epoch)+'|'+anchorQuote;
+    }
     lastTickReceiveMs=now;
   }
   updateSyncUI(); updateEntryPanel();
@@ -1859,7 +1869,7 @@ function registerTickSync(tick){
 /* ===== V23 · PUNTO DE ENTRADA PRECISO ===== */
 const ENTRY_MIN_SECOND=3; /* S1 y S2 eliminados: entrada solo desde S3 */
 function bestHistoricalTiming(){
-  /* V25: delega en resolveEntryTarget (candidato → adaptativo → histórico) */
+  /* SB27: delega en resolveEntryTarget (candidato → adaptativo → histórico) */
   try{
     if(typeof resolveEntryTarget==='function'){
       const r=resolveEntryTarget(typeof pendingPrediction!=='undefined'?pendingPrediction:null);
@@ -1890,7 +1900,7 @@ function entryClockSecond(fallback=0){
   return fallback;
 }
 function bestWindowCandidate(){const arr=MULTI_WINDOWS.map(w=>({w,st:multiWindows[w]?.stats})).filter(x=>x.st&&x.st.signals>0);arr.sort((a,b)=>multiRate(b.st)-multiRate(a.st));return arr[0]||null;}
-/* ===== V25 · PUNTO DE ENTRADA MEJORADO =====
+/* ===== SB27 · PUNTO DE ENTRADA MEJORADO =====
    - Prioriza timing del candidato (getCandidateBestSecond) sobre el global
    - Segundo objetivo bloqueado al inicio de sesión (no salta a mitad de ciclo)
    - Ventana PREPARAR ampliada con latencia alta
