@@ -1,7 +1,6 @@
 
 
 
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -5610,7 +5609,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(stats){const all=pairHistory(),decided=all.filter(r=>r.actual!=='flat'),w=decided.filter(r=>r.win===true).length,l=decided.filter(r=>r.win===false).length,n=all.length-decided.length,rate=decided.length?Math.round(100*w/decided.length):0;const up=statsFor('up'),down=statsFor('down');stats.textContent=all.length?`${pair} · ${gran/60>=60?(gran/3600)+' h':(gran/60)+' min'}: ${w} aciertos / ${l} fallos / ${n} neutras (${rate}% en velas direccionales). ALZA ${up.wins}/${up.n} · BAJA ${down.wins}/${down.n}.`:`${pair}: todavía sin señales resueltas para esta temporalidad.`;}
    if(list)list.innerHTML=rows.length?rows.slice(0,15).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'ALZA':'BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · próxima vela ${r.actual==='up'?'alcista':r.actual==='down'?'bajista':'plana'}</div>`).join(''):'Los resultados aparecerán después de cerrar la vela objetivo.';
  }
- function candleFrom(x){return {epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),closed:false};}
+ function candleFrom(x){return {epoch:Number(x.open_time??x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),closed:false};}
  function connect(){
    const gen=++generation;
    if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
@@ -5702,7 +5701,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  }
  function analyze(){
    const closed=items.filter(c=>c.closed);
-   if(closed.length<25)return {kind:'wait',tier:'SIN DATOS',text:'ESPERAR · acumulando al menos 25 velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/25.`,pattern:{id:'none',name:'sin patrón',dir:0},regime:{regime:'unclear',label:'SIN CLARIDAD'}};
+   if(closed.length<25)return {kind:'wait',text:'ESPERAR · acumulando al menos 25 velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/25.`,pattern:{id:'none',name:'sin patrón',dir:0},regime:{regime:'unclear',label:'SIN CLARIDAD'}};
    const closes=closed.map(c=>c.close),e9=ema(closes,9),e21=ema(closes,21),a=closed[closed.length-1],b=closed[closed.length-2];
    const regime=classifyRegime(closed,e9,e21),pattern=recognizeCandlePattern(closed),pstats=pattern.dir?patternStats(pattern.id):{n:0,wins:0,rate:0};
    const candleRange=Math.max(a.high-a.low,Number.EPSILON),body=a.close-a.open,bodyAbs=Math.abs(body),bodyRatio=bodyAbs/candleRange;
@@ -5710,7 +5709,8 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const prior=closed.slice(-9,-1),priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
    const avgBody=prior.reduce((sum,x)=>sum+Math.abs(x.close-x.open),0)/Math.max(1,prior.length);
    const bullish=body>0&&bodyRatio>=.18,bearish=body<0&&bodyRatio>=.18;
-   const sweepLow=a.low<priorLow&&a.close>priorLow,sweepHigh=a.high>priorHigh&&a.close<priorHigh;
+   // Barrida: el precio atraviesa un extremo reciente y cierra de vuelta dentro del rango.
+   const sweepLow=a.low<priorLow&&a.close>priorLow, sweepHigh=a.high>priorHigh&&a.close<priorHigh;
    const bullRejection=lower>=Math.max(bodyAbs*.9,candleRange*.30)&&a.close>a.open;
    const bearRejection=upper>=Math.max(bodyAbs*.9,candleRange*.30)&&a.close<a.open;
    const emaUp=e9>e21,emaDown=e9<e21;
@@ -5718,77 +5718,39 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const impulseBear=bearish&&bodyAbs>=Math.max(avgBody*1.15,regime.atr*.18);
    const last3=closed.slice(-3),rising=last3[2].close>last3[1].close&&last3[1].close>last3[0].close;
    const falling=last3[2].close<last3[1].close&&last3[1].close<last3[0].close;
-
-   // Rango operativo calculado sin incluir la vela actual: evita que la vela analizada mueva sus propios límites.
-   const rangeBars=closed.slice(-15,-1),rangeHigh=Math.max(...rangeBars.map(x=>x.high)),rangeLow=Math.min(...rangeBars.map(x=>x.low));
-   const rangeWidth=Math.max(rangeHigh-rangeLow,Number.EPSILON),rangePos=(a.close-rangeLow)/rangeWidth;
-   const edgeBand=Math.max(regime.atr*.35,rangeWidth*.18);
-   const nearRangeLow=a.low<=rangeLow+edgeBand,nearRangeHigh=a.high>=rangeHigh-edgeBand;
-   const confirmedBreakUp=a.close>rangeHigh+regime.atr*.10&&bodyRatio>=.42&&impulseBull;
-   const confirmedBreakDown=a.close<rangeLow-regime.atr*.10&&bodyRatio>=.42&&impulseBear;
-   const extreme=candleRange>regime.atr*2.4;
-
-   let up=0,down=0,upWhy=[],downWhy=[],entryReason='',kind='wait',market=regime.regime;
+   let up=0,down=0,upWhy=[],downWhy=[];
+   // Cada oportunidad se puntúa por evidencias independientes; no exige estar en S/R.
    if(pattern.dir>0){up+=2;upWhy.push(`patrón ${pattern.name}`);} else if(pattern.dir<0){down+=2;downWhy.push(`patrón ${pattern.name}`);}
-   if(sweepLow){up+=3;upWhy.push('barrida de mínimo y recuperación');}
-   if(sweepHigh){down+=3;downWhy.push('barrida de máximo y rechazo');}
+   if(sweepLow){up+=3;upWhy.push('barrida de mínimo reciente y recuperación');}
+   if(sweepHigh){down+=3;downWhy.push('barrida de máximo reciente y rechazo');}
    if(bullRejection){up+=2;upWhy.push('rechazo comprador por mecha inferior');}
    if(bearRejection){down+=2;downWhy.push('rechazo vendedor por mecha superior');}
-   if(impulseBull){up+=2;upWhy.push('impulso comprador');}
-   if(impulseBear){down+=2;downWhy.push('impulso vendedor');}
-   if(rising){up++;upWhy.push('tres cierres ascendentes');}
-   if(falling){down++;downWhy.push('tres cierres descendentes');}
-   if(bullish&&a.close>b.close){up++;upWhy.push('cierre comprador supera el previo');}
-   if(bearish&&a.close<b.close){down++;downWhy.push('cierre vendedor bajo el previo');}
-
-   if(regime.regime==='range'){
-     market='range';
-     // En lateral no se premia la EMA: la prioridad es operar los extremos, nunca el centro del rango.
-     if(emaUp)up=Math.max(0,up-1);if(emaDown)down=Math.max(0,down-1);
-     if(nearRangeLow){up+=2;upWhy.push('precio en zona baja del rango');}
-     if(nearRangeHigh){down+=2;downWhy.push('precio en zona alta del rango');}
-     if(nearRangeLow&&bullRejection)up+=1;
-     if(nearRangeHigh&&bearRejection)down+=1;
-     if(!nearRangeLow&&!nearRangeHigh&&!sweepLow&&!sweepHigh){up-=2;down-=2;}
-     if(confirmedBreakUp){up+=3;upWhy.push('ruptura alcista del rango con impulso');market='transition';}
-     if(confirmedBreakDown){down+=3;downWhy.push('ruptura bajista del rango con impulso');market='transition';}
-   }else if(regime.regime==='trend'){
-     if(emaUp){up+=2;upWhy.push('EMA 9 sobre EMA 21 y tendencia alineada');}
-     if(emaDown){down+=2;downWhy.push('EMA 9 bajo EMA 21 y tendencia alineada');}
-     if(emaUp&&falling){up-=1;upWhy.push('retroceso contra tendencia');}
-     if(emaDown&&rising){down-=1;downWhy.push('retroceso contra tendencia');}
-   }else{
-     // Transición: no perseguir velas; exigir ruptura real y cierre con cuerpo/impulso.
-     market='transition';
-     if(confirmedBreakUp){up+=3;upWhy.push('ruptura alcista confirmada desde estructura reciente');}
-     else if(confirmedBreakDown){down+=3;downWhy.push('ruptura bajista confirmada desde estructura reciente');}
-     else {up-=1;down-=1;}
-   }
-
+   if(impulseBull){up+=2;upWhy.push('impulso comprador con cuerpo amplio');}
+   if(impulseBear){down+=2;downWhy.push('impulso vendedor con cuerpo amplio');}
+   if(emaUp){up+=1;upWhy.push('EMA 9 sobre EMA 21');} else if(emaDown){down+=1;downWhy.push('EMA 9 bajo EMA 21');}
+   if(rising){up+=1;upWhy.push('cierres consecutivos ascendentes');} if(falling){down+=1;downWhy.push('cierres consecutivos descendentes');}
+   if(bullish&&a.close>b.close){up+=1;upWhy.push('cierre alcista supera el cierre previo');}
+   if(bearish&&a.close<b.close){down+=1;downWhy.push('cierre bajista queda bajo el cierre previo');}
+   // Penaliza velas extremas o indecisas; evita convertir cualquier patrón aislado en señal.
+   const extreme=candleRange>regime.atr*2.4;
    if(bodyRatio<.12){up-=1;down-=1;}
    if(extreme){up-=2;down-=2;}
    if(up>=2&&down>=2){if(up>down)down-=2;else if(down>up)up-=2;}
    const difference=Math.abs(up-down),best=Math.max(up,down);
-   const lateralHasLocation=market!=='range'||nearRangeLow||nearRangeHigh||sweepLow||sweepHigh;
-   const transitionConfirmed=market!=='transition'||confirmedBreakUp||confirmedBreakDown;
-   if(!extreme&&lateralHasLocation&&transitionConfirmed&&best>=4&&difference>=2){
-     if(up>down){kind='up';entryReason=upWhy.join(' + ');}else{kind='down';entryReason=downWhy.join(' + ');}
+   let kind='wait',entryReason='';
+   if(!extreme&&best>=4&&difference>=2){
+     if(up>down){kind='up';entryReason=upWhy.join(' + ');}
+     else{kind='down';entryReason=downWhy.join(' + ');}
    }
-   const risk=extreme?'alto':(!lateralHasLocation&&market==='range'?'alto':(difference<3||bodyRatio<.18?'medio':'moderado'));
-   let tier='ESPERAR';
-   if(best>=3&&difference>=1&&lateralHasLocation&&(market!=='transition'||confirmedBreakUp||confirmedBreakDown))tier='OPORTUNIDAD DETECTADA';
-   if(kind!=='wait')tier=best>=6&&difference>=3&&risk!=='alto'?'ALTA CALIDAD':'CONFIRMADA';
-   if(kind!=='wait'&&market==='range'&&!((nearRangeLow&&kind==='up'&&(bullRejection||sweepLow))||(nearRangeHigh&&kind==='down'&&(bearRejection||sweepHigh)))){kind='wait';tier='ESPERAR';entryReason='sin rechazo válido en el extremo correspondiente';}
-   if(kind!=='wait'&&market==='transition'&&!((kind==='up'&&confirmedBreakUp)||(kind==='down'&&confirmedBreakDown))){kind='wait';tier='ESPERAR';entryReason='ruptura todavía no confirmada';}
-   const total=Math.max(0,Math.min(100,Math.round(best/10*100)));
-   let why=[`Mercado: ${market==='range'?'LATERAL':market==='trend'?'TENDENCIAL':'EN TRANSICIÓN'}`,`puntaje ALZA ${up} · BAJA ${down}`,`confluencia ${total}/100 (no es probabilidad de ganar)`,`nivel: ${tier}`,`riesgo ${risk}`];
-   if(market==='range')why.push(`rango ${rangeLow.toPrecision(7)}–${rangeHigh.toPrecision(7)} · posición ${Math.round(Math.max(0,Math.min(1,rangePos))*100)}%`);
+   const total=Math.max(0,Math.min(100,Math.round(best/8*100)));
+   const risk=extreme?'alto':(difference<3||bodyRatio<.18?'medio':'moderado');
+   let why=[`Régimen de referencia: ${regime.label}`,`puntaje ALZA ${up} · BAJA ${down}`,`confluencia ${total}/100 (no es probabilidad de ganar)`,`riesgo de señal ${risk}`];
    if(sweepLow||sweepHigh)why.push('posible barrida/falsa ruptura detectada');
    if(entryReason)why.push(`evidencia: ${entryReason}`);
-   else why.push(extreme?'vela demasiado extendida; posible entrada tardía':market==='range'&&!lateralHasLocation?'precio en el centro del lateral; esperar extremos':market==='transition'?'transición sin ruptura confirmada':'evidencia insuficiente o direcciones enfrentadas');
-   if(pattern.dir&&pstats.n>=10)why.push(`historial del patrón ${pstats.wins}/${pstats.n} (${Math.round(pstats.rate*100)}%); referencia, no garantía`);
-   if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){why.push(`historial local de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se cancela`);kind='wait';tier='ESPERAR';}}
-   return {kind,tier,text:kind==='up'?`OPORTUNIDAD ${tier} · ALZA para evaluar el próximo minuto`:kind==='down'?`OPORTUNIDAD ${tier} · BAJA para evaluar el próximo minuto`:'ESPERAR · no hay punto de entrada suficientemente claro',why:why.join(' · '),last:a,pattern,patternStats:pstats,regime:{...regime,regime:market,label:market==='range'?'LATERAL':market==='trend'?regime.label:'EN TRANSICIÓN',support:rangeLow,resistance:rangeHigh},entryReason,support:rangeLow,resistance:rangeHigh,confidenceScore:total,upScore:up,downScore:down,risk,sweepLow,sweepHigh,rangePos,nearRangeLow,nearRangeHigh,confirmedBreakUp,confirmedBreakDown};
+   else why.push(extreme?'vela demasiado extendida; posible entrada tardía':best<4?'evidencia insuficiente para una oportunidad':'direcciones enfrentadas; esperar confirmación');
+   if(pattern.dir&&pstats.n>=10)why.push(`historial de este patrón ${pstats.wins}/${pstats.n} (${Math.round(pstats.rate*100)}%); referencia, no garantía`);
+   if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){why.push(`historial local de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se cancela la señal`);kind='wait';}}
+   return {kind,text:kind==='up'?'OPORTUNIDAD OBSERVACIONAL · ALZA para evaluar el próximo minuto':kind==='down'?'OPORTUNIDAD OBSERVACIONAL · BAJA para evaluar el próximo minuto':'ESPERAR · no hay confluencia suficiente',why:why.join(' · '),last:a,pattern,patternStats:pstats,patternFiltered:false,regime,entryReason,support:regime.support,resistance:regime.resistance,confidenceScore:total,upScore:up,downScore:down,risk,sweepLow,sweepHigh};
  }
  function speakSignal(a){
    if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
@@ -5932,8 +5894,8 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const a=lastManualAnalysis;
    if(pendingForecast&&sig){const d=pendingForecast.signal==='up'?'ALZA':'BAJA';sig.className='fx-signal'+(pendingForecast.signal==='up'?' up':' down');sig.textContent=pendingForecast.entryLate?`ENTRADA OMITIDA · ${d} fijada; no entrar retroactivamente. Esperar cierre de esta vela.`:`SEÑAL FIJA · ${d} · esperando cierre de vela ${gran/60} min; no cambiará hasta evaluarla.`;}
    else if(sig){sig.className='fx-signal'+(a?.kind==='up'?' up':a?.kind==='down'?' down':'');sig.textContent=a?a.text:(lastFxOutcome?`VELA EVALUADA · ${lastFxOutcome.actual==='missed'?'entrada omitida':lastFxOutcome.actual==='flat'?'neutra':lastFxOutcome.win?'acierto':'fallo'} · pulsa BUSCAR OPORTUNIDAD para una nueva lectura.`:'ANÁLISIS MANUAL · pulsa BUSCAR OPORTUNIDAD cuando quieras una lectura.');}
-   if(why)why.textContent=a?'Búsqueda adaptativa para tendencia, lateral y transición: '+a.why:'La lectura no se actualiza automáticamente; pulsa BUSCAR OPORTUNIDAD al cerrar una vela.';
-   if(patternEl){if(a){patternEl.textContent=`NIVEL: ${a.tier||'ESPERAR'} · CONFLUENCIA: ${a.confidenceScore??0}/100 (no probabilidad) · ALZA ${a.upScore??0} / BAJA ${a.downScore??0} · PATRÓN: ${a.pattern?.name||'—'} · RIESGO: ${a.risk||'—'} · barrida mínimo: ${a.sweepLow?'sí':'no'} · barrida máximo: ${a.sweepHigh?'sí':'no'} · MERCADO: ${a.regime?.label||'SIN CLARIDAD'}.`;}else patternEl.textContent='BUSCADOR: esperando velas cerradas.';}
+   if(why)why.textContent=a?'Búsqueda de oportunidades en cualquier zona: '+a.why:'La lectura no se actualiza automáticamente; pulsa BUSCAR OPORTUNIDAD al cerrar una vela.';
+   if(patternEl){if(a){patternEl.textContent=`PUNTAJE DE CONFLUENCIA: ${a.confidenceScore??0}/100 (no probabilidad) · ALZA ${a.upScore??0} / BAJA ${a.downScore??0} · PATRÓN: ${a.pattern?.name||'—'} · RIESGO: ${a.risk||'—'} · barrida mínimo: ${a.sweepLow?'sí':'no'} · barrida máximo: ${a.sweepHigh?'sí':'no'} · régimen: ${a.regime?.label||'SIN CLARIDAD'}.`;}else patternEl.textContent='BUSCADOR: esperando velas cerradas.';}
    const latestClosed=items.filter(c=>c.closed).at(-1);
    if(ohlc&&latestClosed)ohlc.textContent=`Última vela cerrada · O ${latestClosed.open} · H ${latestClosed.high} · L ${latestClosed.low} · C ${latestClosed.close}`;
    renderEntry();
@@ -5966,6 +5928,8 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
+
+
 
 
 
