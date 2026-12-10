@@ -1,8 +1,4 @@
 
-
-
-
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -639,7 +635,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
 #fxCandlePanel .fx-signal.down{background:#702238;color:#ffd1dc}
 #fxCandlePanel .fx-ohlc{font-size:11px;color:#9ec9e8;margin-top:6px}
 #fxCandlePanel .fx-warning{font-size:10px;color:#7898b3;margin-top:7px;line-height:1.35}
-.fx-entry-marker{margin-top:7px;padding:10px;border:1px solid rgba(25,245,165,.45);border-radius:8px;background:rgba(25,245,165,.07);color:#d7ffed;font-size:13px;font-weight:800;line-height:1.5} .fx-entry-marker.wait{border-color:rgba(255,216,77,.45);background:rgba(255,216,77,.06);color:#ffe9a1} .fx-entry-marker.down{border-color:rgba(255,73,109,.55);background:rgba(255,73,109,.08);color:#ffd5df} #fxPatternStatus{margin-top:6px;color:#a7c9e8} #fxHistory{margin-top:10px;padding:9px;border:1px solid rgba(85,155,210,.3);border-radius:8px;background:#041426}
+#fxHistory{margin-top:10px;padding:9px;border:1px solid rgba(85,155,210,.3);border-radius:8px;background:#041426}
 #fxHistory .fx-h-title{font-weight:800;color:#a9d9ff;margin-bottom:6px}
 #fxHistory .fx-h-stats{font-size:12px;color:#d6eaff;margin-bottom:6px}
 #fxHistory .fx-h-list{max-height:130px;overflow:auto;font-size:11px;color:#9fc1db}
@@ -833,13 +829,13 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
     <span id="fxStatus" class="fx-meta">CONECTANDO…</span>
   </div>
   <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
+  <div class="fx-meta" id="fxMomInfo">Oscilador de momentum · esperando velas</div>
+  <div class="fx-chart-wrap" style="height:160px"><canvas id="fxMomCanvas"></canvas></div>
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
-  <div class="fx-entry-marker" id="fxEntryMarker" role="status" aria-live="polite">PUNTO DE ENTRADA: esperando una lectura V24.</div>
-  <div class="fx-meta" id="fxPatternStatus">PATRONES: esperando velas cerradas.</div>
   <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
-  <div class="fx-warning">V24 añade reconocimiento de envolventes, martillo, estrella fugaz y doji; sus resultados quedan en el historial local por par y temporalidad. La señal queda fija toda la vela siguiente: se evalúa al cierre antes de calcular otra. Referencia observacional; no ejecuta contratos ni garantiza resultados.</div>
+  <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
 </section>
 
 <!-- TOP 3 -->
@@ -5553,7 +5549,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 (()=>{
  const ENDPOINT='wss://api.derivws.com/trading/v1/options/ws/public';
  const $=id=>document.getElementById(id);
- let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001,voiceEnabled=false,lastSpokenKey='',lastSpokenAt=0,historyReady=false,lastClosedEpochSeen=0,pendingForecast=null,lastFxOutcome=null,fxHistory=[];
+ let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001,voiceEnabled=false,lastSpokenKey='',lastSpokenAt=0,historyReady=false,lastClosedEpochSeen=0,pendingForecast=null,fxHistory=[];
  const okCandle=c=>c&&Number.isFinite(Number(c.epoch))&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)));
  function status(t){const e=$('fxStatus');if(e)e.textContent=t;}
  const HISTORY_KEY='zapia_fx_forex_history_v1';
@@ -5588,12 +5584,12 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const gen=++generation;
    if(retryTimer){clearTimeout(retryTimer);retryTimer=null;}
    if(sock){try{sock.onclose=null;sock.close();}catch(_){}}
-   pair=$('fxPair')?.value||'frxEURUSD';gran=Number($('fxGranularity')?.value||60);items=[];historyReady=false;lastClosedEpochSeen=0;pendingForecast=null;lastFxOutcome=null;lastSpokenKey='';renderHistory();try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}render();status('CONECTANDO · '+pair);
+   pair=$('fxPair')?.value||'frxEURUSD';gran=Number($('fxGranularity')?.value||60);items=[];historyReady=false;lastClosedEpochSeen=0;pendingForecast=null;lastSpokenKey='';renderHistory();try{if(window.speechSynthesis)window.speechSynthesis.cancel();}catch(_){}render();status('CONECTANDO · '+pair);
    let current;try{current=new WebSocket(ENDPOINT);sock=current;}catch(_){status('ERROR AL ABRIR WEBSOCKET');return;}
    current.onopen=()=>{
      if(gen!==generation)return;
      status('CARGANDO VELAS · '+pair);
-     current.send(JSON.stringify({ticks_history:pair,adjust_start_time:1,count:120,end:'latest',style:'candles',granularity:gran,subscribe:1,req_id:requestId++}));
+     current.send(JSON.stringify({ticks_history:pair,adjust_start_time:1,count:600,end:'latest',style:'candles',granularity:gran,subscribe:1,req_id:requestId++}));
    };
    current.onmessage=ev=>{
      if(gen!==generation)return;
@@ -5611,7 +5607,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
        if(last&&incoming.epoch===last.epoch)items[items.length-1]=incoming;
        else if(!last||incoming.epoch>last.epoch)items.push(incoming);
        else return;
-       if(items.length>180)items=items.slice(-180);
+       if(items.length>600)items=items.slice(-600);
        if(!historyReady){historyReady=true;lastClosedEpochSeen=items.filter(c=>c.closed).reduce((m,c)=>Math.max(m,c.epoch),0);}
        status('LIVE · '+pair+' · '+items.length+' velas');render();
      }
@@ -5620,25 +5616,9 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    current.onclose=()=>{if(gen!==generation)return;status('DESCONECTADO · reintentando');retryTimer=setTimeout(()=>{if(gen===generation)connect();},3000);};
  }
  function ema(v,n){if(v.length<n)return null;const k=2/(n+1);let x=v.slice(0,n).reduce((a,b)=>a+b,0)/n;for(let i=n;i<v.length;i++)x=v[i]*k+x*(1-k);return x;}
- function recognizeCandlePattern(closed){
-   if(closed.length<2)return {id:'none',name:'sin patrón',dir:0};
-   const a=closed[closed.length-1],b=closed[closed.length-2];
-   const body=Math.abs(a.close-a.open),range=Math.max(a.high-a.low,Number.EPSILON);
-   const upper=a.high-Math.max(a.open,a.close),lower=Math.min(a.open,a.close)-a.low;
-   if(b.close<b.open&&a.close>a.open&&a.close>=b.open&&a.open<=b.close)return {id:'bull_engulf',name:'envolvente alcista',dir:1};
-   if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close)return {id:'bear_engulf',name:'envolvente bajista',dir:-1};
-   if(body/range<=.10)return {id:'doji',name:'doji (neutral)',dir:0};
-   if(lower>=2*body&&upper<=.5*body&&body/range<=.35)return {id:'hammer',name:'martillo',dir:1};
-   if(upper>=2*body&&lower<=.5*body&&body/range<=.35)return {id:'shooting_star',name:'estrella fugaz',dir:-1};
-   return {id:'none',name:'sin patrón definido',dir:0};
- }
- function patternStats(patternId){
-   const rows=pairHistory().filter(r=>r.patternId===patternId&&r.actual!=='flat'&&r.actual!=='missed');
-   const wins=rows.filter(r=>r.win===true).length;return {n:rows.length,wins,rate:rows.length?wins/rows.length:0};
- }
  function analyze(){
    const closed=items.filter(c=>c.closed);
-   if(closed.length<25)return {kind:'wait',text:'ESPERAR · acumulando al menos 25 velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/25.`,pattern:{id:'none',name:'sin patrón',dir:0}};
+   if(closed.length<25)return {kind:'wait',text:'ESPERAR · acumulando al menos 25 velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/25.`};
    const closes=closed.map(c=>c.close),e9=ema(closes,9),e21=ema(closes,21),a=closed[closed.length-1],b=closed[closed.length-2],c=closed[closed.length-3];
    let score=0,why=[];
    if(e9>e21){score++;why.push('EMA 9 sobre EMA 21');}else if(e9<e21){score--;why.push('EMA 9 bajo EMA 21');}
@@ -5646,15 +5626,12 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(body>0&&body/range>=.45){score++;why.push('vela cerrada alcista con cuerpo amplio');}
    else if(body<0&&-body/range>=.45){score--;why.push('vela cerrada bajista con cuerpo amplio');}
    if(a.close>c.close){score++;why.push('cierre reciente ascendente');}else if(a.close<c.close){score--;why.push('cierre reciente descendente');}
-   const pattern=recognizeCandlePattern(closed),pstats=pattern.dir?patternStats(pattern.id):{n:0,wins:0,rate:0};
-   const patternFiltered=pattern.dir!==0&&pstats.n>=10&&pstats.rate<.45;
-   if(pattern.dir&&!patternFiltered){score+=pattern.dir;why.push(`patrón ${pattern.name} (${pstats.wins}/${pstats.n} histórico${pstats.n<10?`, muestra inicial ${pstats.n}/10`:''})`);}
-   else if(patternFiltered){why.push(`patrón ${pattern.name} filtrado por historial débil (${pstats.wins}/${pstats.n})`);}
-   else if(pattern.id==='doji')why.push('doji neutral: sin punto direccional');
+   if(b.close<b.open&&a.close>a.open&&a.close>=b.open&&a.open<=b.close){score++;why.push('posible envolvente alcista');}
+   if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close){score--;why.push('posible envolvente bajista');}
    let kind=score>=2?'up':score<=-2?'down':'wait';
    let whyText=why.join(' · ')||'No hay confluencia suficiente.';
    if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){whyText+=` · historial de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se baja a ESPERAR`;kind='wait';}else if(hs.n>=10){whyText+=` · historial ${kind==='up'?'ALZA':'BAJA'}: ${Math.round(hs.rate*100)}% (${hs.n})`;}else{whyText+=` · historial de esta dirección aún corto (${hs.n}/10)`;}}
-   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas o historial débil',why:whyText,last:a,pattern,patternStats:pstats,patternFiltered};
+   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas o historial débil',why:whyText,last:a};
  }
  function speakSignal(a){
    if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
@@ -5666,64 +5643,67 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const msg=a.kind==='up'?`Señal de análisis Forex: posible sesgo al alza en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:a.kind==='down'?`Señal de análisis Forex: posible sesgo a la baja en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:`Análisis Forex: esperar, sin señal clara para ${pair}, temporalidad de ${tf}.`;
    try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){}
  }
- function withEntryPrice(forecast){
-   if(!forecast)return null;
-   const target=items.find(c=>Number(c.epoch)===Number(forecast.targetEpoch));
-   if(target&&Number.isFinite(Number(target.open))){forecast.entryPrice=Number(target.open);forecast.entryEpoch=Number(target.epoch);forecast.entryCapturedAt=Date.now();forecast.entryLate=(Date.now()/1000-Number(target.epoch))>5;}
-   return forecast;
- }
  function primeForecast(){
    const closed=items.filter(c=>c.closed);if(!historyReady||closed.length<25)return;
    const latest=closed[closed.length-1],a=analyze();
-   pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?withEntryPrice({pair,gran,signal:a.kind,patternId:a.pattern?.id||'none',patternName:a.pattern?.name||'sin patrón',patternSample:a.patternStats?.n||0,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}):null;
+   pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?{pair,gran,signal:a.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function updateOutcome(a){
    if(!historyReady)return;
    const closed=items.filter(c=>c.closed);if(closed.length<25)return;
    const latest=closed[closed.length-1];if(!latest||latest.epoch<=lastClosedEpochSeen)return;
-   if(pendingForecast){
-     if(Number(pendingForecast.targetEpoch)===Number(latest.epoch)){
-       const entry=Number.isFinite(Number(pendingForecast.entryPrice))?Number(pendingForecast.entryPrice):Number(latest.open);
-       const actual=pendingForecast.entryLate?'missed':latest.close>entry?'up':latest.close<entry?'down':'flat';
-       const win=actual==='flat'||actual==='missed'?null:(pendingForecast.signal===actual);
-       const record={...pendingForecast,entryPrice:entry,exitPrice:Number(latest.close),actual,win,settledAt:Date.now()};
-       lastFxOutcome=record;if(actual!=='missed'){fxHistory.push(record);saveHistory(record);renderHistory();}
-     }else if(Number(pendingForecast.targetEpoch)<Number(latest.epoch)){
-       const missed={...pendingForecast,actual:'missed',win:null,settledAt:Date.now()};lastFxOutcome=missed;
-       // The candle used for the forecast was skipped/missed: do not issue another forecast on this update.
-       pendingForecast=null;lastClosedEpochSeen=latest.epoch;return;
-     }else{
-       // A previous forecast is still waiting for its own target close: never replace it early.
-       lastClosedEpochSeen=latest.epoch;return;
-     }
+   if(pendingForecast&&pendingForecast.targetEpoch===latest.epoch){
+     const actual=latest.close>latest.open?'up':latest.close<latest.open?'down':'flat';
+     const win=actual==='flat'?null:(pendingForecast.signal==='up'&&actual==='up')||(pendingForecast.signal==='down'&&actual==='down');
+     const record={...pendingForecast,actual,win,settledAt:Date.now()};fxHistory.push(record);saveHistory(record);renderHistory();
    }
    lastClosedEpochSeen=latest.epoch;
    const raw=analyze();
-   pendingForecast=(raw.kind==='up'||raw.kind==='down')?withEntryPrice({pair,gran,signal:raw.kind,patternId:raw.pattern?.id||'none',patternName:raw.pattern?.name||'sin patrón',patternSample:raw.patternStats?.n||0,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}):null;
- }
- function renderEntry(){
-   const el=$('fxEntryMarker');if(!el)return;
-   const p=pendingForecast;
-   if(!p){el.className='fx-entry-marker wait';el.textContent='PUNTO DE ENTRADA: ESPERAR · V24 no confirmó ALZA (≥ +2) ni BAJA (≤ −2).';return;}
-   const direction=p.signal==='up'?'ALZA':'BAJA';
-   const end=Number(p.targetEpoch)+gran,remaining=Math.max(0,Math.ceil(end-Date.now()/1000));
-   const mm=String(Math.floor(remaining/60)).padStart(2,'0'),ss=String(remaining%60).padStart(2,'0');
-   const price=Number.isFinite(Number(p.entryPrice))?Number(p.entryPrice).toPrecision(8):'esperando primera cotización';
-   if(p.entryLate){el.className='fx-entry-marker wait';el.textContent=`ENTRADA NO DISPONIBLE · la vela ${direction} ya había comenzado al cargar el análisis. No tomarla retroactivamente; esperar su cierre y el próximo ciclo.`;return;}
-   const last=lastFxOutcome?` Último cierre: ${lastFxOutcome.actual==='missed'?'ENTRADA OMITIDA (vela ya iniciada)':lastFxOutcome.actual==='flat'?'NEUTRO':lastFxOutcome.win?'ACIERTO':'FALLO'}.` : '';
-   el.className='fx-entry-marker'+(p.signal==='down'?' down':'');
-   el.textContent=`PUNTO DE ENTRADA OBSERVACIONAL · ${direction} · ${pair} · ${gran/60} min · ${price} · patrón ${p.patternName||'—'} · esperar cierre de esta vela (${mm}:${ss}). No emitir otro pronóstico hasta evaluarla.${last}`;
+   pendingForecast=(raw.kind==='up'||raw.kind==='down')?{pair,gran,signal:raw.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function render(){
-   const a=analyze();updateOutcome(a);draw();const sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc'),patternEl=$('fxPatternStatus');
-   if(pendingForecast&&sig){const d=pendingForecast.signal==='up'?'ALZA':'BAJA';sig.className='fx-signal'+(pendingForecast.signal==='up'?' up':' down');sig.textContent=pendingForecast.entryLate?`ENTRADA OMITIDA · ${d} fijada; no entrar retroactivamente. Esperar cierre de esta vela.`:`SEÑAL FIJA · ${d} · esperando cierre de vela ${gran/60} min; sin nuevo pronóstico hasta evaluarla.`;}
-   else if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
-   if(why)why.textContent='Lectura V24 + patrón: '+a.why;
-   if(patternEl){const ps=a.patternStats||{n:0,wins:0,rate:0};patternEl.textContent=`PATRÓN DETECTADO: ${a.pattern?.name||'—'} · dirección ${a.pattern?.dir>0?'ALZA':a.pattern?.dir<0?'BAJA':'NEUTRAL'} · historial local de este patrón: ${ps.wins}/${ps.n}${ps.n?` (${Math.round(ps.rate*100)}%)`:''}${a.patternFiltered?' · aporte suspendido por historial <45%':''}.`;}
+   draw();const a=analyze(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
+   if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
+   if(why)why.textContent='Lectura: '+a.why;
    if(ohlc&&a.last)ohlc.textContent=`Última vela cerrada · O ${a.last.open} · H ${a.last.high} · L ${a.last.low} · C ${a.last.close}`;
-   renderEntry();speakSignal(pendingForecast?{kind:pendingForecast.signal}:a);
+   updateOutcome(a);speakSignal(a);
+ }
+ // Momentum "Machine Learning" adaptado de ChartPrime (Pine Script), licencia MPL 2.0: https://mozilla.org/MPL/2.0/
+ function momentum(c){
+   const emaS=(v,n)=>{const k=2/(n+1);let x=v[0];return v.map(z=>x=z*k+x*(1-k));};
+   const d=c.slice(1).map((z,i)=>(z.high+z.low+z.close)/3-(c[i].high+c[i].low+c[i].close)/3);
+   if(d.length<30)return null;
+   const raw=len=>{const a=emaS(emaS(d,len),13),b=emaS(emaS(d.map(Math.abs),len),13);return a.map((z,i)=>b[i]?100*z/b[i]:0);};
+   const p1=raw(14),p2=raw(26),dir=p1.map((z,i)=>i<2?0:p1[i-2]<z?-1:p1[i-2]>z?1:0);
+   const queue=[],pred=[],media=[];
+   for(let i=0;i<d.length;i++){
+     let record=-1e-6;
+     for(let j=0;j<=i;j++){
+       const dist=Math.abs(p1[i]-p1[j])+Math.abs(p2[i]-p2[j]);
+       if(dist>record){record=dist;if(queue.length>=50)queue.shift();queue.push(dir[j]);}
+     }
+     pred.push(queue.reduce((x,y)=>x+y,0)*5);
+     const w=pred.slice(-13);media.push(w.reduce((x,y)=>x+y,0)/w.length);
+   }
+   return {pred,media};
+ }
+ function drawMomentum(){
+   const cv=$('fxMomCanvas');if(!cv)return;const box=cv.getBoundingClientRect();if(box.width<2||box.height<2)return;
+   const dpr=window.devicePixelRatio||1;cv.width=Math.round(box.width*dpr);cv.height=Math.round(box.height*dpr);
+   const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);const w=box.width,h=box.height;ctx.clearRect(0,0,w,h);
+   const m=momentum(items),info=$('fxMomInfo');
+   if(!m){if(info)info.textContent='Oscilador de momentum · esperando velas';return;}
+   // los primeros 25 valores son de arranque y no cuentan para techo y piso
+   const base=m.media.slice(25),top=Math.max(...base),bot=Math.min(...base),p=m.pred.slice(-60),s=m.media.slice(-60);
+   const hi=Math.max(top,...p)+15,lo=Math.min(bot,...p)-15,y=v=>6+(hi-v)/(hi-lo||1)*(h-12);
+   const slot=w/Math.min(60,items.length),off=Math.min(60,items.length)-p.length,cw=Math.max(2,slot*.62);
+   const line=(v,color)=>{ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(w,y(v));ctx.stroke();};
+   line(top,'rgba(255,84,117,.6)');line(bot,'rgba(33,149,243,.7)');line(0,'rgba(160,190,220,.3)');
+   p.forEach((v,i)=>{const a=y(Math.max(v,s[i])),b=y(Math.min(v,s[i]));ctx.fillStyle=v>s[i]?'#07bb25':'#ff5252';ctx.fillRect((i+off)*slot+(slot-cw)/2,a,cw,Math.max(1,b-a));});
+   if(info)info.textContent=`Oscilador de momentum · valor ${p[p.length-1].toFixed(0)} · media ${s[s.length-1].toFixed(1)} · incluye la vela en curso`;
  }
  function draw(){
+   drawMomentum();
    const cv=$('fxCandleCanvas');if(!cv)return;const box=cv.getBoundingClientRect();if(box.width<2||box.height<2)return;
    const dpr=window.devicePixelRatio||1;cv.width=Math.round(box.width*dpr);cv.height=Math.round(box.height*dpr);
    const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);const w=box.width,h=box.height;ctx.clearRect(0,0,w,h);
@@ -5732,10 +5712,6 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    let lo=Math.min(...a.map(c=>c.low)),hi=Math.max(...a.map(c=>c.high));if(hi===lo){hi+=1;lo-=1;}
    const pad=12,ph=h-2*pad,slot=w/a.length,cw=Math.max(2,slot*.62),y=v=>pad+(hi-v)/(hi-lo)*ph;
    a.forEach((c,i)=>{const x=i*slot+slot/2,up=c.close>=c.open,color=up?'#20e3a2':'#ff5475';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const top=y(Math.max(c.open,c.close)),bottom=y(Math.min(c.open,c.close));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top));});
-   if(pendingForecast&&!pendingForecast.entryLate&&Number.isFinite(Number(pendingForecast.entryPrice))){
-     const i=a.findIndex(c=>Number(c.epoch)===Number(pendingForecast.targetEpoch));
-     if(i>=0){const x=i*slot+slot/2,yy=y(Number(pendingForecast.entryPrice));ctx.save();ctx.strokeStyle=pendingForecast.signal==='up'?'#19f5a5':'#ff496d';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(Math.max(0,x-18),yy);ctx.lineTo(w-5,yy);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(x,yy,5,0,Math.PI*2);ctx.fill();ctx.font='bold 11px Arial';ctx.fillText(`ENTRADA ${pendingForecast.signal==='up'?'ALZA':'BAJA'} ${Number(pendingForecast.entryPrice).toPrecision(7)}`,Math.min(w-185,Math.max(4,x+8)),Math.max(12,yy-7));ctx.restore();}
-   }
  }
  const voiceBtn=$('fxVoiceToggle');
  voiceBtn?.addEventListener('click',()=>{
