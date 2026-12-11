@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -5630,8 +5631,23 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close){score--;why.push('posible envolvente bajista');}
    let kind=score>=2?'up':score<=-2?'down':'wait';
    let whyText=why.join(' · ')||'No hay confluencia suficiente.';
-   if(kind!=='wait'){const hs=statsFor(kind);if(hs.n>=10&&hs.rate<.45){whyText+=` · historial de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se baja a ESPERAR`;kind='wait';}else if(hs.n>=10){whyText+=` · historial ${kind==='up'?'ALZA':'BAJA'}: ${Math.round(hs.rate*100)}% (${hs.n})`;}else{whyText+=` · historial de esta dirección aún corto (${hs.n}/10)`;}}
-   return {kind,text:kind==='up'?'ALZA · sesgo alcista observado':kind==='down'?'BAJA · sesgo bajista observado':'ESPERAR · señales mixtas o historial débil',why:whyText,last:a};
+   if(kind==='wait')return {kind,text:'ESPERAR · señales Forex mixtas',why:whyText,last:a};
+   // Confirmación con la MISMA fórmula Momentum, aplicada solo a velas ya cerradas.
+   // No se cambian parámetros del oscilador; su lectura intravela no fija la señal.
+   const mom=momentum(closed);
+   if(!mom||!mom.pred.length||!mom.media.length)return {kind:'wait',text:'ESPERAR · acumulando datos de Momentum',why:whyText+' · Momentum necesita más velas cerradas para confirmar.',last:a};
+   const momValue=mom.pred[mom.pred.length-1],momAverage=mom.media[mom.media.length-1];
+   const momDirection=momValue>momAverage?'up':momValue<momAverage?'down':'wait';
+   if(momDirection!==kind){
+     const momText=momDirection==='up'?'Momentum a favor de ALZA':momDirection==='down'?'Momentum a favor de BAJA':'Momentum sin dirección clara';
+     return {kind:'wait',text:'ESPERAR · Forex y Momentum no confirman juntos',why:whyText+' · '+momText+' en la última vela cerrada; no coincide con Forex.',last:a};
+   }
+   whyText+=' · Momentum confirma '+(kind==='up'?'ALZA':'BAJA')+' en la última vela cerrada.';
+   const hs=statsFor(kind);
+   if(hs.n>=10&&hs.rate<.45){whyText+=` · historial de ${kind==='up'?'ALZA':'BAJA'} débil (${Math.round(hs.rate*100)}% en ${hs.n}); se baja a ESPERAR`;kind='wait';}
+   else if(hs.n>=10){whyText+=` · historial ${kind==='up'?'ALZA':'BAJA'}: ${Math.round(hs.rate*100)}% (${hs.n})`;}
+   else{whyText+=` · historial de esta dirección aún corto (${hs.n}/10)`;}
+   return {kind,text:kind==='up'?'ALZA · Forex + Momentum confirman':kind==='down'?'BAJA · Forex + Momentum confirman':'ESPERAR · historial débil',why:whyText,last:a};
  }
  function speakSignal(a){
    if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
