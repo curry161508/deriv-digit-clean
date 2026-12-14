@@ -853,6 +853,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
   <div class="fx-meta" id="fxManualOut">Pulsa ⚡ ANALIZAR AHORA para forzar una lectura completa (motor + 1M/15M/H4).</div>
+  <div class="fx-meta">PUNTAJE DE CONFLUENCIA · Motor Forex 2 pts · Momentum 1 · SMC local 1 · SMC 1M/15M 2 · sesgo H4 1. Solo da ALZA/BAJA con 4/7 puntos, al menos 3 fuentes alineadas y sin veto contrario del Motor Forex o SMC 1M/15M; si no, ESPERAR.</div>
   <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
   <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
@@ -5711,6 +5712,53 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    if(!force&&anCache.key===key&&anCache.val)return anCache.val;
    const val=analyzeRaw(closed);anCache={key,val};return val;
  }
+ const FULL_NEED=4,FULL_MIN_AGREE=3,FULL_MAX=7;
+ let fullCache={key:'',val:null};
+ function analyzeFull(force){
+   const base=analyze(force);
+   const closed=items.filter(c=>c.closed),last=closed[closed.length-1];
+   if(closed.length<MIN_BARS||!base.last)return base;
+   const mtf=mtfAnalyze(force);
+   const local=smcAnalysis(items);
+   const recent=local.events.filter(e=>e.index>=local.closedCount-3);
+   const localUp=recent.filter(e=>e.dir==='up').length,localDown=recent.filter(e=>e.dir==='down').length;
+   const localDir=localUp>localDown?'up':localDown>localUp?'down':'wait';
+   const h4Dir=mtf.biasUp?'up':mtf.biasDown?'down':'wait';
+   const lastM1=mtf.one?.[mtf.one.length-1],lastM15=mtf.fifteen?.[mtf.fifteen.length-1],lastH4=mtf.four?.[mtf.four.length-1];
+   const key=[pair,gran,last.epoch,base.kind,base.score,mtf.kind,h4Dir,
+     lastM1?.epoch||0,lastM15?.epoch||0,lastH4?.epoch||0,
+     mtfStreams.m1.status,mtfStreams.m15.status,mtfStreams.h4.status,
+     localDir,local.events.length,$('fxSmcPeriod')?.value||20,$('fxMode')?.value||'auto',fxHistory.length].join('|');
+   if(!force&&fullCache.key===key&&fullCache.val)return fullCache.val;
+   const sign=k=>k==='up'?1:k==='down'?-1:0;
+   const mom=momentum(closed);let momDir='wait';
+   if(mom&&mom.pred.length&&mom.media.length){const p=mom.pred[mom.pred.length-1],a=mom.media[mom.media.length-1];momDir=p>a?'up':p<a?'down':'wait';}
+   const votes=[
+     {n:'Motor Forex',w:2,v:sign(base.kind)},
+     {n:'Momentum',w:1,v:sign(momDir)},
+     {n:'SMC local',w:1,v:sign(localDir)},
+     {n:'SMC 1M/15M',w:2,v:gran===60?sign(mtf.kind):0},
+     {n:'Sesgo H4',w:1,v:sign(h4Dir)}
+   ];
+   const sum=votes.reduce((total,x)=>total+x.w*x.v,0),dir=sum>0?1:sum<0?-1:0;
+   const agree=votes.filter(x=>dir&&x.v===dir).length;
+   const veto=votes.filter(x=>dir&&x.w>=2&&x.v===-dir).map(x=>x.n);
+   const detail=votes.map(x=>x.n+' '+(x.v>0?'▲':x.v<0?'▼':'–')).join(' · ');
+   const ok=dir!==0&&Math.abs(sum)>=FULL_NEED&&agree>=FULL_MIN_AGREE&&!veto.length;
+   const kind=ok?(dir>0?'up':'down'):'wait',strength=Math.abs(sum)>=5.5?'FUERTE':'NORMAL';
+   const mode=base.mode||'trend',modeTxt=mode==='trend'?'tendencia':'lateral';
+   let text,why;
+   if(ok){
+     text=(dir>0?'ALZA':'BAJA')+' · '+strength+' · '+modeTxt+' · confluencia '+Math.abs(sum)+'/'+FULL_MAX;
+     why='[PUNTAJE '+(sum>0?'+':'')+sum+'/'+FULL_MAX+' · '+agree+'/5 fuentes alineadas] '+detail+' || '+base.why;
+   }else{
+     const reason=veto.length?'veto contrario de '+veto.join(', '):agree<FULL_MIN_AGREE?'solo '+agree+' fuentes alineadas (mín. '+FULL_MIN_AGREE+')':'puntaje '+Math.abs(sum)+'/'+FULL_NEED;
+     text='ESPERAR · confluencia incompleta · '+reason;
+     why='[PUNTAJE '+(sum>0?'+':'')+sum+'/'+FULL_MAX+' · '+agree+'/5 fuentes alineadas] '+detail+' || '+base.why;
+   }
+   const val={...base,kind,text,why,score:sum,strength,confluence:{sum,max:FULL_MAX,agree,veto,votes}};
+   fullCache={key,val};return val;
+ }
  function speakSignal(a){
    if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
    if(items.filter(c=>c.closed).length<MIN_BARS)return;
@@ -5723,7 +5771,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  }
  function primeForecast(){
    const closed=items.filter(c=>c.closed);if(!historyReady||closed.length<MIN_BARS)return;
-   const latest=closed[closed.length-1],a=analyze();
+   const latest=closed[closed.length-1],a=analyzeFull();
    pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?{pair,gran,mode:a.mode,signal:a.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function updateOutcome(a){
@@ -5736,11 +5784,11 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      const record={...pendingForecast,actual,win,settledAt:Date.now()};fxHistory.push(record);saveHistory(record);renderHistory();
    }
    lastClosedEpochSeen=latest.epoch;
-   const raw=analyze();
+   const raw=analyzeFull();
    pendingForecast=(raw.kind==='up'||raw.kind==='down')?{pair,gran,mode:raw.mode,signal:raw.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function render(){
-   draw();const a=analyze(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
+   draw();const a=analyzeFull(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
    if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
    if(why){const m=gran===60?mtfAnalyze():null;why.textContent='Lectura: '+a.why+(m&&a.kind!=='wait'&&m.kind===a.kind?' · ✅ coincide con 1M/15M/H4':'');}
    if(ohlc&&a.last)ohlc.textContent=`Última vela cerrada · O ${a.last.open} · H ${a.last.high} · L ${a.last.low} · C ${a.last.close}`;
@@ -6016,7 +6064,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  });
  $('fxMode')?.addEventListener('change',()=>render());
  $('fxManual')?.addEventListener('click',()=>{
-   const a=analyze(true),m=mtfAnalyze(true),out=$('fxManualOut'),lab=k=>k==='up'?'ALZA':k==='down'?'BAJA':'ESPERAR';
+   const a=analyzeFull(true),m=mtfAnalyze(true),out=$('fxManualOut'),lab=k=>k==='up'?'ALZA':k==='down'?'BAJA':'ESPERAR';
    const tf=gran===60?'1 min':(gran/60)+' min',agree=a.kind!=='wait'&&a.kind===m.kind&&gran===60;
    const msg=`⚡ ${new Date().toLocaleTimeString('es-CL')} · ${pair} ${tf} · ${a.regime||'sin datos'} · Motor: ${lab(a.kind)}${a.strength&&a.kind!=='wait'?' '+a.strength:''} · 1M/15M/H4: ${lab(m.kind)}${m.strength&&m.kind!=='wait'?' '+m.strength:''}${agree?' · ✅ COINCIDEN':''}`;
    if(out)out.textContent=msg;render();
@@ -6028,6 +6076,10 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
+
+
+
+
 
 
 
