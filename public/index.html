@@ -1,5 +1,6 @@
 
 
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -5909,7 +5910,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const labeled=pairHistory().filter(r=>r.patternKey&&r.actual!=='flat'&&typeof r.win==='boolean');
    const learnedKeys=[...new Set(labeled.map(r=>r.patternKey))].filter(k=>['up','down'].some(d=>patternStats(k,d).n>=LEARN_MIN_SAMPLES));
    const learningSummary={results:labeled.length,patterns:new Set(labeled.map(r=>r.patternKey)).size,trained:learnedKeys.length,minSamples:LEARN_MIN_SAMPLES,weakThreshold:LEARN_WIN_RATE,adaptive:adaptive.learned,impulse:requiredImpulse,maxBars:maxSequenceBars,mssLookback,minFvgGap,validationN:adaptive.validN,validationRate:adaptive.validRate,reason:adaptive.reason};
-   const learnText=learning.patternKey?` · Aprendizaje patrón: ${learning.status} (${learning.wins}/${learning.samples}${learning.rate==null?'':`, ${Math.round(learning.rate*100)}%`}) · Reglas ${adaptive.learned?'AJUSTADAS':'base'}: impulso ${Math.round(requiredImpulse*100)}%, ventana ${maxSequenceBars} velas, validación ${adaptive.validN} resultados`:' · Aprendizaje: aún esperando patrón; reglas ${adaptive.learned?'AJUSTADAS':'base'} (${Math.round(requiredImpulse*100)}%, ${maxSequenceBars} velas, MSS ${mssLookback}, FVG ${Math.round(minFvgGap*100)}%; validación ${adaptive.validN})';
+   const learnText=learning.patternKey?` · Aprendizaje patrón: ${learning.status} (${learning.wins}/${learning.samples}${learning.rate==null?'':`, ${Math.round(learning.rate*100)}%`}) · Reglas ${adaptive.learned?'AJUSTADAS':'base'}: impulso ${Math.round(requiredImpulse*100)}%, ventana ${maxSequenceBars} velas, validación ${adaptive.validN} resultados`:` · Aprendizaje: aún esperando patrón; reglas ${adaptive.learned?'AJUSTADAS':'base'} (${Math.round(requiredImpulse*100)}%, ${maxSequenceBars} velas, MSS ${mssLookback}, FVG ${Math.round(minFvgGap*100)}%; validación ${adaptive.validN})`;
    const val={kind,text:kind==='up'?'ALZA · SMC EXT PRO · SECUENCIA COMPLETA':kind==='down'?'BAJA · SMC EXT PRO · SECUENCIA COMPLETA':learning.status==='PATRÓN DÉBIL — ESPERAR'?'ESPERAR · patrón repetido con bajo acierto':'ESPERAR · SMC EXT PRO · secuencia incompleta',why:`${detail} · Compra ${upText} · Venta ${downText}${learnText}`,last,mode:'smc-ext-pro',score:kind==='wait'?0:1,strength:kind==='wait'?'ESPERA':'SECUENCIA COMPLETA',learning,smc:{period,traceLength,showTraces,events,bull:lastBullState,bear:lastBearState,patterns:allPatterns,signal,learningSummary}};
    smcProCache={key,val};return val;
  }
@@ -6258,7 +6259,6 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
-
 
 
 
