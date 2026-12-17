@@ -1,1 +1,2 @@
-{"name":"deriv-digit-clean","version":"1.0.0","private":true,"scripts":{"start":"node server.js"},"dependencies":{"ws":"^8.18.0"}}
+
+{"name":"deriv-digit-clean-forex-cloud","version":"1.0.1","private":true,"scripts":{"start":"node server.js"},"dependencies":{"ws":"^8.18.0"}}
