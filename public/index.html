@@ -1,5 +1,7 @@
 
 
+
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -848,7 +850,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
   <div class="fx-meta" id="fxManualOut">Pulsa ⚡ ANALIZAR AHORA para evaluar el barrido y su confirmación en velas cerradas.</div>
-  <div class="fx-meta" id="fxReasons">Forex: barrido de liquidez → dos velas fuertes consecutivas; zona X = giro local tras al menos 5 velas del movimiento.</div>
+  <div class="fx-meta" id="fxReasons">Forex: barrido de liquidez → dos velas fuertes consecutivas; zona X = toque de un nivel verde, rojo o morado del indicador, seguido por dos velas fuertes opuestas.</div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
   <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
 </section>
@@ -5761,69 +5763,93 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const showTraces=$('fxSmcShowTraces')?.checked!==false;
    const last=bars[n-1],key=[pair,gran,n,last?.epoch||0,last?.close||0,period,traceLength,showTraces,fxHistory.length].join('|');
    if(!force&&smcProCache.key===key&&smcProCache.val)return smcProCache.val;
-   const events=[],strongRatio=.55,lookback=period;
-   const empty=()=>({phase:'idle',direction:null,sweepIndex:-1,sweepLevel:null,confirmCount:0,moveIndex:-1,movePrice:null,returnCount:0,age:0,zoneArmed:false,zoneIndex:-1,zoneLevel:null});
-   let state=empty(),latestSignal=null,latestSweep=null,zoneLabel='sin zona activa';
+   const events=[],levels=[],strongRatio=.55,lookback=period;
+   const empty=()=>({phase:'idle',direction:null,sweepIndex:-1,sweepLevel:null,confirmCount:0,moveIndex:-1,zoneCount:0,zoneLevel:null,zoneColor:null,zoneType:null,age:0});
+   let state=empty(),latestSignal=null,latestSweep=null,zoneLabel='buscando barrido de liquidez';
    const candleDir=c=>c.close>c.open?'up':c.close<c.open?'down':'flat';
    const strong=(c,dir)=>{const range=c.high-c.low,body=Math.abs(c.close-c.open);return range>0&&candleDir(c)===dir&&body/range>=strongRatio;};
    const add=(i,type,dir,price,color,signalKind=null,patternKey=null)=>{const e={index:i,epoch:bars[i].epoch,type,dir,price,color};events.push(e);if(signalKind)latestSignal={index:i,kind:signalKind,event:e,patternKey};};
-   for(let i=lookback;i<n;i++){
-     const c=bars[i],from=Math.max(0,i-lookback),prior=bars.slice(from,i);
+   const addLevel=(i,price,color,type)=>{if(!Number.isFinite(price))return;levels.push({index:i,epoch:bars[i].epoch,price,color,type});};
+   const touches=(c,lv)=>c.low<=lv.price&&c.high>=lv.price;
+   const touchFromAbove=(c,prev,lv)=>touches(c,lv)&&prev.close>lv.price&&c.low<=lv.price;
+   const touchFromBelow=(c,prev,lv)=>touches(c,lv)&&prev.close<lv.price&&c.high>=lv.price;
+   for(let i=Math.max(lookback,4);i<n;i++){
+     const c=bars[i],prev=bars[i-1],from=Math.max(0,i-lookback),prior=bars.slice(from,i);
      const priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
-     const sweepBear=c.high>priorHigh&&c.close<priorHigh;
-     const sweepBull=c.low<priorLow&&c.close>priorLow;
-     // A fresh liquidity sweep supersedes an unfinished sequence.
+     // Only levels that existed before this candle can define the later zone X touch.
+     const activeLevels=levels.filter(lv=>lv.index<i&&i-lv.index<=300);
+     const sweepBear=c.high>priorHigh&&c.close<priorHigh&&c.close<c.open;
+     const sweepBull=c.low<priorLow&&c.close>priorLow&&c.close>c.open;
      if(sweepBear||sweepBull){
        const dir=sweepBear?'down':'up';
-       if(state.phase!=='idle'&&state.direction===dir)continue;
-       state={phase:'confirm',direction:dir,sweepIndex:i,sweepLevel:sweepBear?priorHigh:priorLow,confirmCount:0,moveIndex:-1,movePrice:null,returnCount:0,age:0,zoneArmed:false,zoneIndex:-1,zoneLevel:null};
-       latestSweep={index:i,dir};add(i,sweepBear?'BARRIDO BAJISTA':'BARRIDO ALCISTA',dir,state.sweepLevel,sweepBear?'#FF9100':'#00E5FF');
-       zoneLabel='esperando dos velas fuertes de confirmación';continue;
-     }
-     if(state.phase==='confirm'){
+       if(state.phase==='idle'||state.direction!==dir){
+         state={phase:'confirm',direction:dir,sweepIndex:i,sweepLevel:sweepBear?priorHigh:priorLow,confirmCount:0,moveIndex:-1,zoneCount:0,zoneLevel:null,zoneColor:null,zoneType:null,age:0};
+         latestSweep={index:i,dir};
+         add(i,sweepBear?'BARRIDO BAJISTA':'BARRIDO ALCISTA',dir,state.sweepLevel,sweepBear?'#FF5252':'#00C853');
+         zoneLabel='barrido detectado; esperando dos velas fuertes consecutivas';
+       }
+     } else if(state.phase==='confirm'){
        state.age++;const dir=state.direction;
-       const opposite=dir==='down'?'down':'up';
-       if(strong(c,opposite))state.confirmCount++;else state.confirmCount=0;
+       if(strong(c,dir))state.confirmCount++;else state.confirmCount=0;
        if(state.confirmCount>=2){
-         const pk=dir==='down'?'sweep_bear_confirm_2_strong_red':'sweep_bull_confirm_2_strong_green';
-         add(i,dir==='down'?'ENTRADA BAJISTA':'ENTRADA ALCISTA',dir,c.close,dir==='down'?'#FF1744':'#00E676',dir,pk);
-         state.phase='move';state.moveIndex=i;state.movePrice=c.close;state.age=0;state.returnCount=0;state.zoneArmed=false;state.zoneIndex=-1;state.zoneLevel=null;zoneLabel='entrada confirmada; buscando giro local desde la vela 5 del movimiento';continue;
+         const pk=dir==='down'?'sweep_bear_confirm_2_red':'sweep_bull_confirm_2_green';
+         add(i,dir==='down'?'ENTRADA BAJISTA':'ENTRADA ALCISTA',dir,c.close,dir==='down'?'#FF1744':'#00C853',dir,pk);
+         state.phase='move';state.moveIndex=i;state.age=0;state.zoneCount=0;state.zoneLevel=null;zoneLabel='entrada confirmada; siguiendo el movimiento hasta un nivel verde, rojo o morado';
+       } else if(state.age>8){state=empty();zoneLabel='barrido vencido sin dos velas fuertes consecutivas';}
+     } else if(state.phase==='move'){
+       state.age++;const down=state.direction==='down';
+       const candidates=activeLevels.filter(lv=>down?touchFromAbove(c,prev,lv):touchFromBelow(c,prev,lv));
+       if(candidates.length){
+         const lv=candidates.sort((a,b)=>down?b.price-a.price:a.price-b.price)[0];
+         state.phase='zone-confirm';state.zoneCount=0;state.zoneLevel=lv.price;state.zoneColor=lv.color;state.zoneType=lv.type;state.age=0;
+         add(i,down?'TOQUE NIVEL · BUSCANDO REVERSIÓN ALCISTA':'TOQUE NIVEL · BUSCANDO REVERSIÓN BAJISTA',down?'up':'down',lv.price,lv.color);
+         zoneLabel=`precio tocó nivel ${lv.type} ${lv.color==='purple'?'morado':lv.color==='red'?'rojo':'verde'} (${lv.price}); esperando dos velas fuertes de reversión`;
+         if(strong(c,down?'up':'down'))state.zoneCount=1;
        }
-       if(state.age>8){state=empty();zoneLabel='barrido vencido sin dos velas fuertes consecutivas';}
-       continue;
-     }
-     if(state.phase==='move'){
-       state.age++;const dir=state.direction,reversal=dir==='down'?'up':'down',elapsed=i-state.moveIndex;
-       const lookStart=Math.max(state.moveIndex+1,i-8),window=bars.slice(lookStart,i),previous=bars[i-1];
-       if(elapsed>=5&&window.length>=4&&previous){
-         const pivotWindow=window.slice(0,-1);
-         const pivot=dir==='down'?previous.low:previous.high;
-         const priorExtreme=pivotWindow.length?(dir==='down'?Math.min(...pivotWindow.map(x=>x.low)):Math.max(...pivotWindow.map(x=>x.high))):null;
-         const bounced=dir==='down'?c.low>previous.low:c.high<previous.high;
-         const isLocalTurn=priorExtreme!==null&&(dir==='down'?pivot<=priorExtreme:pivot>=priorExtreme)&&bounced;
-         // Zona X provisional: giro local en el extremo de una ventana reciente de 5–8 velas.
-         if(isLocalTurn){state.zoneArmed=true;state.zoneIndex=i-1;state.zoneLevel=pivot;state.returnCount=0;}
-       }
-       if(state.zoneArmed){
-         zoneLabel=`zona X: giro local detectado en ${state.zoneLevel}; esperando dos velas fuertes de reversión`;
-         const extended=dir==='down'?c.low<state.zoneLevel:c.high>state.zoneLevel;
-         if(extended){state.zoneArmed=false;state.returnCount=0;zoneLabel='el precio extendió el extremo; esperando nuevo giro local';continue;}
-         if(strong(c,reversal))state.returnCount++;else state.returnCount=0;
-         if(state.returnCount>=2){
-           const pk=dir==='down'?'return_to_bear_sweep_2_strong_green':'return_to_bull_sweep_2_strong_red';
-           add(i,dir==='down'?'REVERSIÓN ALCISTA · HACIA ORIGEN DEL BARRIDO':'REVERSIÓN BAJISTA · HACIA ORIGEN DEL BARRIDO',reversal,c.close,reversal==='up'?'#00E676':'#FF1744',reversal,pk);
-           state=empty();zoneLabel='dos velas fuertes confirman posible reversión hacia el origen del barrido';
+     } else if(state.phase==='zone-confirm'){
+       state.age++;const down=state.direction==='down',reversal=down?'up':'down';
+       const extended=down?c.low<state.zoneLevel:c.high>state.zoneLevel;
+       const lost=down?c.close<state.zoneLevel:c.close>state.zoneLevel;
+       if(extended||lost){state.phase='move';state.zoneCount=0;zoneLabel='el precio atravesó el nivel sin confirmar; esperando otro nivel de color';}
+       else{
+         if(strong(c,reversal))state.zoneCount++;else state.zoneCount=0;
+         zoneLabel=`toque ${state.zoneType} ${state.zoneColor==='purple'?'morado':state.zoneColor==='red'?'rojo':'verde'} en ${state.zoneLevel} · velas fuertes de reversión ${state.zoneCount}/2`;
+         if(state.zoneCount>=2){
+           const pk=down?'return_bear_sweep_at_colored_level_2_green':'return_bull_sweep_at_colored_level_2_red';
+           add(i,down?'REVERSIÓN ALCISTA · NIVEL '+state.zoneType:'REVERSIÓN BAJISTA · NIVEL '+state.zoneType,reversal,c.close,reversal==='up'?'#00C853':'#FF1744',reversal,pk);
+           state=empty();zoneLabel='dos velas fuertes tras tocar el nivel; posible reversión hacia el origen del barrido';
          }
-       }else zoneLabel=elapsed<5?`movimiento confirmado · ${elapsed}/5 velas mínimas antes de evaluar zona X`:'movimiento confirmado · buscando giro local en zona X de 5–8 velas';
+       }
      }
+     // Levels from the submitted SMC ZONAS PRO indicator.
+     const body=Math.abs(c.close-c.open),range=c.high-c.low,bullStrong=range>0&&c.close>c.open&&body>=range*strongRatio,bearStrong=range>0&&c.close<c.open&&body>=range*strongRatio;
+     const breakUp=bullStrong&&[1,2,3,4,5].every(k=>c.close>bars[i-k].high);
+     const breakDown=bearStrong&&[1,2,3,4,5].every(k=>c.close<bars[i-k].low);
+     const chochUp=breakUp&&bars[i-1].close<bars[i-2].close&&bars[i-2].close<bars[i-3].close&&bars[i-3].close<bars[i-4].close;
+     const chochDown=breakDown&&bars[i-1].close>bars[i-2].close&&bars[i-2].close>bars[i-3].close&&bars[i-3].close>bars[i-4].close;
+     if(breakUp){addLevel(i,bars[i-1].high,'green',chochUp?'DEMANDA CHOCH':'DEMANDA BOS');addLevel(i,bars[i-1].low,'green',chochUp?'DEMANDA CHOCH':'DEMANDA BOS');}
+     if(breakDown){addLevel(i,bars[i-1].high,'red',chochDown?'OFERTA CHOCH':'OFERTA BOS');addLevel(i,bars[i-1].low,'red',chochDown?'OFERTA CHOCH':'OFERTA BOS');}
+     const resistance=bars[i-2].high>bars[i-1].high&&bars[i-2].high>c.high&&bars[i-2].high>bars[i-3].high&&bars[i-2].high>bars[i-4].high;
+     const support=bars[i-2].low<bars[i-1].low&&bars[i-2].low<c.low&&bars[i-2].low<bars[i-3].low&&bars[i-2].low<bars[i-4].low;
+     if(resistance)addLevel(i,bars[i-2].high,'red','LIQUIDEZ / RESISTENCIA');
+     if(support)addLevel(i,bars[i-2].low,'green','LIQUIDEZ / SOPORTE');
+     const prevRange=bars[i-1].high-bars[i-1].low;
+     if(c.low>bars[i-2].high&&c.low-bars[i-2].high>prevRange*.10){addLevel(i,c.low,'green','FVG ALCISTA');addLevel(i,bars[i-2].high,'green','FVG ALCISTA');}
+     if(c.high<bars[i-2].low&&bars[i-2].low-c.high>prevRange*.10){addLevel(i,bars[i-2].low,'purple','FVG BAJISTA');addLevel(i,c.high,'purple','FVG BAJISTA');}
+     const breakerUp=bullStrong&&c.close>bars[i-1].high&&bars[i-1].close<bars[i-1].open;
+     const breakerDown=bearStrong&&c.close<bars[i-1].low&&bars[i-1].close>bars[i-1].open;
+     if(breakerUp){addLevel(i,bars[i-1].high,'green','BREAKER ALCISTA');addLevel(i,bars[i-1].low,'green','BREAKER ALCISTA');}
+     if(breakerDown){addLevel(i,bars[i-1].high,'red','BREAKER BAJISTA');addLevel(i,bars[i-1].low,'red','BREAKER BAJISTA');}
    }
    const current=latestSignal&&latestSignal.index===n-1?latestSignal:null;
    const kind=current?current.kind:'wait',signal=current?current.event:null;
    const learning=current?{status:'SECUENCIA CONFIRMADA',samples:0,wins:0,rate:null,patternKey:current.patternKey}:{status:'ESPERANDO SECUENCIA',samples:0,wins:0,rate:null,patternKey:null};
-   const summary=kind==='down'?'Barrido bajista sobre precio ascendente; dos velas rojas fuertes consecutivas confirman entrada a la baja.':kind==='up'?'Barrido alcista bajo precio descendente; dos velas verdes fuertes consecutivas confirman entrada al alza.':'Esperar el barrido y dos velas fuertes consecutivas en sentido de confirmación; no exigir impulso/MSS/FVG/retest adicional.';
-   const bull=state.phase==='confirm'&&latestSweep?.dir==='up',bear=state.phase==='confirm'&&latestSweep?.dir==='down';
-   const phaseStatus=state.phase==='confirm'?`BARRIDO ${state.direction==='down'?'BAJISTA':'ALCISTA'} · confirmación fuerte ${state.confirmCount}/2 · ventana ${state.age}/8 velas`:state.phase==='move'?`ENTRADA ${state.direction==='down'?'BAJISTA':'ALCISTA'} confirmada · ${state.age} velas desde entrada · ${zoneLabel}`:latestSweep?'secuencia del último barrido concluida · esperando nuevo barrido':'buscando toma de liquidez sobre/bajo el máximo/mínimo de '+lookback+' velas cerradas';
-   const val={kind,text:signal?signal.type:state.phase==='confirm'?phaseStatus:`ESPERAR · ${phaseStatus}`,why:`${summary} · ${zoneLabel} · Fuerza: cuerpo ≥${Math.round(strongRatio*100)}% del rango, dos velas consecutivas. Zona X provisional: giro local en ventana reciente de 5–8 velas, tras al menos 5 velas de movimiento. El barrido se detecta al superar el extremo de las ${lookback} velas previas.`,last,mode:'liquidity-sweep-reversal',score:signal?1:0,strength:signal?'CONFIRMADA':'ESPERA',learning,smc:{period,traceLength,showTraces,events,bull:{active:bull,age:state.age,impulse:0,mss:0,fvg:0,retest:0},bear:{active:bear,age:state.age,impulse:0,mss:0,fvg:0,retest:0},patterns:{},signal,flowStatus:phaseStatus,learningSummary:{results:fxHistory.length,patterns:0,trained:0,adaptive:false,impulse:strongRatio,maxBars:8,mssLookback:0,minFvgGap:0,validationN:0,reason:'Secuencia de barrido y confirmación de dos velas fuertes; sin filtros SMC anteriores.'}}};
+   const summary=kind==='down'?'Barrido arriba y dos velas rojas fuertes: posible entrada bajista.':kind==='up'?'Barrido abajo y dos velas verdes fuertes: posible entrada alcista.':'Esperar barrido, dos velas fuertes y, para la reversión, toque de nivel verde, rojo o morado más dos velas fuertes opuestas.';
+   const phaseStatus=state.phase==='confirm'?`BARRIDO ${state.direction==='down'?'BAJISTA':'ALCISTA'} · velas fuertes ${state.confirmCount}/2`:state.phase==='move'?`ENTRADA ${state.direction==='down'?'BAJISTA':'ALCISTA'} confirmada · esperando toque de nivel verde, rojo o morado`:state.phase==='zone-confirm'?`TOQUE DE NIVEL ${state.zoneType} · reversión fuerte ${state.zoneCount}/2`:latestSweep?'secuencia completada; esperando nuevo barrido':'buscando barrido sobre/bajo el extremo de las '+lookback+' velas cerradas';
+   const text=signal?signal.type:state.phase==='confirm'?phaseStatus:state.phase==='zone-confirm'?phaseStatus:`ESPERAR · ${phaseStatus}`;
+   const why=`${summary} · ${zoneLabel} · Vela fuerte: cuerpo ≥${Math.round(strongRatio*100)}% del rango. Zona X: toque de un nivel verde, rojo o morado calculado según el indicador SMC ZONAS PRO enviado; no es una ventana fija de velas. El barrido se detecta frente al extremo de las ${lookback} velas previas.`;
+   const bull=state.phase==='confirm'&&state.direction==='up',bear=state.phase==='confirm'&&state.direction==='down';
+   const val={kind,text,why,last,mode:'liquidity-sweep-reversal',score:signal?1:0,strength:signal?'CONFIRMADA':'ESPERA',learning,smc:{period,traceLength,showTraces,events,levels:levels.slice(-160),bull:{active:bull,age:state.age,impulse:0,mss:0,fvg:0,retest:0},bear:{active:bear,age:state.age,impulse:0,mss:0,fvg:0,retest:0},patterns:{},signal,flowStatus:phaseStatus,learningSummary:{results:fxHistory.length,patterns:0,trained:0,adaptive:false,impulse:strongRatio,maxBars:8,mssLookback:0,minFvgGap:0,validationN:0,reason:'Barrido, dos velas fuertes y toque de nivel coloreado; basado en SMC ZONAS PRO.'}}};
    smcProCache={key,val};return val;
  }
  function analyze(force){return smcProAnalyze(force);}
@@ -6104,10 +6130,12 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      ctx.fillText(label,x,markerY+(e.dir==='up'?15:-8));ctx.restore();
    }
    const info=$('fxSmcStatus');
-   if(info)info.textContent=`SMC · niveles de ${result.period} velas · ${result.events.length} eventos visibles en ${Math.min(visibleCount,result.closedCount)} velas cerradas`;
+   if(info)info.textContent=`Barridos y niveles coloreados · ${result.events.length} eventos · ${result.levels?.length||0} niveles verdes/rojos/morados`;
  }
  function drawSmcPro(ctx,result,all,visible,w,h,pad,ph,slot,y){
-   const cfg=result.smc||{},events=cfg.events||[],start=all.length-visible;
+   const cfg=result.smc||{},events=cfg.events||[],levels=cfg.levels||[],start=all.length-visible;
+   const levelColors={green:'#00C853',red:'#FF1744',purple:'#E040FB'};
+   for(const lv of levels){if(lv.index>=all.length||lv.index<start-visible*3)continue;const fromX=Math.max(0,(lv.index-start)*slot+slot/2),yy=y(lv.price);if(yy<0||yy>h)continue;ctx.save();ctx.globalAlpha=.58;ctx.strokeStyle=levelColors[lv.color]||'#E040FB';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(fromX,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.setLineDash([]);ctx.restore();}
    if(cfg.showTraces){
      const length=cfg.traceLength||8,colors={
        'BOS ALCISTA':'#00E676','BOS BAJISTA':'#FF1744','BARRIDO ALCISTA':'#00E5FF','BARRIDO BAJISTA':'#FF9100',
@@ -6121,7 +6149,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const stage=$('fxSmcStages');
    if(stage){
      const l=cfg.learningSummary||{results:0,patterns:0,trained:0};
-     stage.textContent=`Secuencia actual: ${cfg.flowStatus||'esperando datos'} · confirmación: dos velas consecutivas con cuerpo ≥55% del rango · barrido: extremo de las 8 velas cerradas previas · aprendizaje: ${l.results} resultados.`;
+     stage.textContent=`Secuencia actual: ${cfg.flowStatus||'esperando datos'} · confirmación: dos velas consecutivas con cuerpo ≥55% del rango · niveles verdes, rojos y morados · aprendizaje: ${l.results} resultados.`;
    }
    for(const e of events){if(e.index<start||e.index>=start+visible)continue;
      const x=(e.index-start)*slot+slot/2,c=all[e.index],up=e.dir==='up',baseY=y(e.price??(up?c.low:c.high)),mark=baseY+(up?10:-10);
@@ -6170,9 +6198,6 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 
 </body>
 </html>
-
-
-
 
 
 
