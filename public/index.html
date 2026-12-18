@@ -824,7 +824,7 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
       <option value="frxEURGBP">EUR/GBP</option><option value="frxEURJPY">EUR/JPY</option>
     </select>
     <select id="fxGranularity" aria-label="Temporalidad">
-      <option value="60">1 minuto</option><option value="300">5 minutos</option>
+      <option value="120" selected>2 minutos</option><option value="300">5 minutos</option>
       <option value="900">15 minutos</option><option value="3600">1 hora</option>
     </select>
     <select id="fxMode" aria-label="Modo de mercado"><option value="auto">AUTO · tendencia/lateral</option><option value="trend">Solo TENDENCIA</option><option value="range">Solo LATERAL</option></select>
@@ -834,27 +834,22 @@ button{border-radius:11px!important;border:1px solid #168cff!important;backgroun
   </div>
   <div class="fx-chart-wrap"><canvas id="fxCandleCanvas"></canvas></div>
   <div class="fx-smc-controls" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;color:#9ec9e8;font-size:11px">
-    <label for="fxSmcPeriod">SMC · velas para niveles</label>
-    <input id="fxSmcPeriod" type="number" min="5" max="100" step="1" value="20" aria-label="Velas para buscar niveles SMC" style="width:64px;padding:5px;background:#10243a;color:#e6f4ff;border:1px solid #456783;border-radius:5px">
-    <span>Ruptura · barrido · retesteo (marcas en velas cerradas)</span>
+    <strong>BARRIDO Y REVERSIÓN</strong>
+    <label for="fxSmcPeriod">Velas para detectar barrido (5–8)</label>
+    <input id="fxSmcPeriod" type="number" min="5" max="8" step="1" value="8" aria-label="Velas para detectar barrido" style="width:64px;padding:5px;background:#10243a;color:#e6f4ff;border:1px solid #456783;border-radius:5px">
+    <label><input id="fxSmcShowTraces" type="checkbox" checked> Mostrar trazos</label>
+    <label for="fxSmcTraceLength">Longitud</label>
+    <input id="fxSmcTraceLength" type="number" min="4" max="20" step="1" value="8" aria-label="Longitud de trazos SMC" style="width:54px;padding:5px;background:#10243a;color:#e6f4ff;border:1px solid #456783;border-radius:5px">
   </div>
-  <div class="fx-meta" id="fxSmcStatus">SMC: esperando velas cerradas</div>
-  <div class="fx-mtf-panel" id="fxMtfPanel" style="margin-top:8px;padding:10px;border:1px solid rgba(85,155,210,.3);border-radius:8px;background:rgba(7,24,40,.75);font-size:11px;color:#b8d8ee">
-    <strong>SMC MULTI-TF · H4 / 15M / 1M</strong>
-    <div id="fxMtfStatus" style="margin-top:6px">Conectando a datos de 1M, 15M y H4…</div>
-    <div style="margin-top:4px">Señales SMC calculadas en 1M, aunque el gráfico principal esté en otra temporalidad.</div>
-    <div id="fxMtfBias" style="margin-top:4px">Sesgo H4: esperando velas cerradas</div>
-    <div id="fxMtfZones" style="margin-top:4px">Demanda / oferta 15M: esperando velas cerradas</div>
-    <div id="fxMtfSignal" class="fx-signal" style="margin-top:6px">ESPERAR · cargando marcos temporales</div>
-    <div id="fxMtfReason" style="margin-top:4px">Señal observacional; no ejecuta operaciones.</div>
-  </div>
-  <div class="fx-meta" id="fxMomInfo">Oscilador de momentum · esperando velas</div>
+  <div class="fx-meta" id="fxSmcStatus">Barrido y reversión: esperando velas cerradas</div>
+  <div class="fx-meta" id="fxSmcStages">Proceso SMC: esperando datos</div>
+  <div class="fx-meta" id="fxCloudSyncStatus">Historial de aprendizaje: conectando a la nube…</div>
+  <div class="fx-meta" id="fxMomInfo">Oscilador Momentum · cálculo original, visual solamente</div>
   <div class="fx-chart-wrap" style="height:160px"><canvas id="fxMomCanvas"></canvas></div>
   <div class="fx-ohlc" id="fxOhlc">OHLC: esperando datos</div>
   <div class="fx-signal" id="fxSignal">ESPERAR · cargando velas</div>
-  <div class="fx-meta" id="fxManualOut">Pulsa ⚡ ANALIZAR AHORA para forzar una lectura completa (motor + 1M/15M/H4).</div>
-  <div class="fx-meta">PUNTAJE DE CONFLUENCIA · Motor Forex 2 pts · Momentum 1 · SMC local 1 · SMC 1M/15M 2 · sesgo H4 1. Solo da ALZA/BAJA con 4/7 puntos, al menos 3 fuentes alineadas y sin veto contrario del Motor Forex o SMC 1M/15M; si no, ESPERAR.</div>
-  <div class="fx-meta" id="fxReasons">Análisis de velas cerradas · EMA 9/21 y estructura reciente.</div>
+  <div class="fx-meta" id="fxManualOut">Pulsa ⚡ ANALIZAR AHORA para evaluar el barrido y su confirmación en velas cerradas.</div>
+  <div class="fx-meta" id="fxReasons">Forex: barrido de liquidez → dos velas fuertes consecutivas; zona X = toque de un nivel verde, rojo o morado del indicador, seguido por dos velas fuertes opuestas.</div>
   <div id="fxHistory"><div class="fx-h-title">HISTORIAL · APRENDIZAJE LOCAL</div><div id="fxHistoryStats" class="fx-h-stats">Aún sin resultados registrados.</div><div id="fxHistoryList" class="fx-h-list"></div></div>
   <div class="fx-warning">Solo análisis estadístico, sin ejecución de contratos. ALZA/BAJA no garantiza el resultado; verifica que el estado indique LIVE.</div>
 </section>
@@ -5570,7 +5565,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
 (()=>{
  const ENDPOINT='wss://api.derivws.com/trading/v1/options/ws/public';
  const $=id=>document.getElementById(id);
- let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=60,generation=0,requestId=3001,voiceEnabled=false,lastSpokenKey='',lastSpokenAt=0,historyReady=false,lastClosedEpochSeen=0,pendingForecast=null,fxHistory=[];
+ let sock=null,retryTimer=null,items=[],pair='frxEURUSD',gran=120,generation=0,requestId=3001,voiceEnabled=false,lastSpokenKey='',lastSpokenAt=0,historyReady=false,lastClosedEpochSeen=0,pendingForecast=null,fxHistory=[];
  let mtfGeneration=0,mtfRequestId=8700,mtfPair='';
  const mtfStreams={m1:{gran:60,bars:[],status:'CARGANDO'},m15:{gran:900,bars:[],status:'CARGANDO'},h4:{gran:14400,bars:[],status:'CARGANDO'}};
  const mtfSockets={m1:null,m15:null,h4:null},mtfRetries={m1:null,m15:null,h4:null};
@@ -5580,31 +5575,66 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  const okCandle=c=>c&&Number.isFinite(Number(c.epoch))&&[c.open,c.high,c.low,c.close].every(v=>Number.isFinite(Number(v)));
  function status(t){const e=$('fxStatus');if(e)e.textContent=t;}
  const HISTORY_KEY='zapia_fx_forex_history_v1';
+ const CLOUD_LEARNING_BASE='https://deriv-digit-clean.onrender.com';
  const DB_NAME='zapia_fx_forex_history_db',DB_STORE='settled_signals';
+ function cloudSyncStatus(text,ok=false){const el=$('fxCloudSyncStatus');if(el){el.textContent=text;el.style.color=ok?'#56e39f':'#ffbd69';}}
+ function cloudHistoryRow(r){const stamp=x=>Number.isFinite(Number(x))?Number(x):(Date.parse(x)||Date.now());return {id:historyId(r),pair:r.pair,gran:Number(r.gran),mode:r.mode||'liquidity-sweep-reversal',signal:r.signal,patternKey:r.patternKey||r.pattern_key||null,actual:r.actual,win:r.win===true,signalEpoch:Number(r.signalEpoch??r.signal_epoch),targetEpoch:Number(r.targetEpoch??r.target_epoch),createdAt:stamp(r.createdAt??r.created_at??Date.now()),settledAt:stamp(r.settledAt??r.settled_at??Date.now())};}
+ function toCloudHistory(r){const x=cloudHistoryRow(r);return {id:x.id,pair:x.pair,gran:x.gran,mode:x.mode,signal:x.signal,pattern_key:x.patternKey,actual:x.actual,win:x.win,signal_epoch:x.signalEpoch,target_epoch:x.targetEpoch,created_at:new Date(x.createdAt).toISOString(),settled_at:new Date(x.settledAt).toISOString()};}
+ async function postCloudHistory(r){const response=await fetch(CLOUD_LEARNING_BASE+'/forex-events',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(toCloudHistory(r))});if(!response.ok)throw new Error('HTTP '+response.status);return true;}
  function openHistoryDB(){return new Promise((resolve,reject)=>{if(!window.indexedDB){reject(new Error('IndexedDB no disponible'));return;}const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains(DB_STORE))db.createObjectStore(DB_STORE,{keyPath:'id'});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error||new Error('No se pudo abrir almacenamiento'));});}
  function historyId(r){return r.id||[r.pair,r.gran,r.signalEpoch,r.targetEpoch,r.signal].join('|');}
  function validHistory(r){const e=r&&(r.epoch??r.targetEpoch??r.signalEpoch);return !!(r&&r.pair&&Number.isFinite(Number(r.gran))&&Number.isFinite(Number(e)));}
  function normalizeHistory(r){return {...r,epoch:Number(r.epoch??r.targetEpoch??r.signalEpoch),id:historyId(r)};}
  async function loadHistory(){
+   cloudSyncStatus('Historial Forex: leyendo memoria compartida…');
    let local=[];try{const x=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');local=Array.isArray(x)?x.filter(validHistory):[];}catch(_){}
-   try{const db=await openHistoryDB();const all=await new Promise((resolve,reject)=>{const q=db.transaction(DB_STORE,'readonly').objectStore(DB_STORE).getAll();q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error);});
-     const merged=new Map();[...all,...local].filter(validHistory).forEach(r=>{const row=normalizeHistory(r);merged.set(row.id,row);});
-     fxHistory=[...merged.values()];
-     if(local.length){const tx=db.transaction(DB_STORE,'readwrite'),store=tx.objectStore(DB_STORE);local.filter(validHistory).forEach(r=>store.put(normalizeHistory(r)));}
-   }catch(_){fxHistory=local;}
-   renderHistory();
+   let cloudOk=false,cloud=[];
+   try{const r=await fetch(CLOUD_LEARNING_BASE+'/forex-events?pair='+encodeURIComponent(pair)+'&gran='+gran+'&check='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const rows=await r.json();if(!Array.isArray(rows))throw new Error('respuesta de nube inválida');cloud=rows.map(cloudHistoryRow).filter(validHistory);cloudOk=true;}catch(e){cloudSyncStatus('Nube no disponible; guardado temporal en este dispositivo ('+e.message+').');}
+   const merged=new Map();[...cloud,...local].filter(validHistory).forEach(r=>{const row=normalizeHistory(r);merged.set(row.id,row);});
+   fxHistory=[...merged.values()];
+   try{localStorage.setItem(HISTORY_KEY,JSON.stringify(fxHistory));}catch(_){}
+   if(cloudOk){
+     const known=new Set(cloud.map(r=>historyId(r))),missing=local.filter(r=>!known.has(historyId(r)));
+     let uploaded=0;for(const row of missing){try{await postCloudHistory(row);uploaded++;}catch(_){cloudOk=false;break;}}
+     cloudSyncStatus(cloudOk?`Memoria compartida conectada · ${cloud.length+uploaded} resultados Forex disponibles en este dispositivo y en el otro.`:'Nube consultada; algunos registros locales siguen pendientes de sincronizar.',cloudOk);
+   }
+   renderHistory();smcProCache={key:'',val:null};anCache={key:'',val:null};
+   if(items.some(c=>c.closed)){pendingForecast=null;primeForecast();render();}
+ }
+ let cloudSyncBusy=false;
+ async function refreshCloudHistory(){
+   if(cloudSyncBusy)return;cloudSyncBusy=true;
+   try{
+     const r=await fetch(CLOUD_LEARNING_BASE+'/forex-events?pair='+encodeURIComponent(pair)+'&gran='+gran+'&check='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+     const rows=await r.json();if(!Array.isArray(rows))throw new Error('respuesta de nube inválida');
+     const incoming=rows.map(cloudHistoryRow).filter(validHistory),byId=new Map(fxHistory.map(x=>[historyId(x),x]));let changed=false;
+     for(const row of incoming){if(!byId.has(historyId(row))){fxHistory.push(row);byId.set(historyId(row),row);changed=true;}}
+     try{localStorage.setItem(HISTORY_KEY,JSON.stringify(fxHistory));}catch(_){}
+     if(changed){renderHistory();smcProCache={key:'',val:null};anCache={key:'',val:null};pendingForecast=null;primeForecast();render();}
+     cloudSyncStatus(`Memoria compartida sincronizada · ${incoming.length} resultados Forex.`,true);
+   }catch(e){cloudSyncStatus('Nube Forex no disponible; resultados nuevos pueden quedar temporalmente en este dispositivo. ('+e.message+')');}
+   finally{cloudSyncBusy=false;}
  }
  async function saveHistory(record){
-   const row=normalizeHistory(record);
+   const row=normalizeHistory(record);let cloudOk=false;
+   try{await postCloudHistory(row);cloudOk=true;}
+   catch(e){console.warn('No se pudo guardar el resultado Forex en nube',e);}
    try{const db=await openHistoryDB();await new Promise((resolve,reject)=>{const tx=db.transaction(DB_STORE,'readwrite');tx.objectStore(DB_STORE).put(row);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('No se pudo guardar'));});}
    catch(_){try{const existing=JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]');const arr=Array.isArray(existing)?existing:[];const idx=arr.findIndex(r=>historyId(r)===row.id);if(idx>=0)arr[idx]=row;else arr.push(row);localStorage.setItem(HISTORY_KEY,JSON.stringify(arr));}catch(__){}}
+   cloudSyncStatus(cloudOk?'Resultado guardado en la memoria compartida.':'Resultado guardado solo temporalmente en este dispositivo; nube no disponible. ',cloudOk);
  }
- function pairHistory(){return fxHistory.filter(r=>r.pair===pair&&Number(r.gran)===gran);}
+ function pairHistory(){return fxHistory.filter(r=>r.pair===pair&&Number(r.gran)===gran&&(r.mode||'liquidity-sweep-reversal')==='liquidity-sweep-reversal');}
+ const LEARN_MIN_SAMPLES=8,LEARN_WIN_RATE=.40;
+ function patternStats(key,dir){
+   const rows=pairHistory().filter(r=>r.patternKey===key&&r.signal===dir&&r.actual!=='flat'&&typeof r.win==='boolean');
+   const wins=rows.filter(r=>r.win).length;
+   return {n:rows.length,wins,losses:rows.length-wins,rate:rows.length?wins/rows.length:0};
+ }
  function statsFor(kind,mode){const all=pairHistory().filter(r=>r.signal===kind&&(!mode||(r.mode||'trend')===mode)),a=all.filter(r=>r.actual!=='flat');const wins=a.filter(r=>r.win===true).length;return {n:a.length,wins,losses:a.filter(r=>r.win===false).length,rate:a.length?wins/a.length:0};}
  function renderHistory(){
    const rows=pairHistory().slice().reverse(),stats=$('fxHistoryStats'),list=$('fxHistoryList');
    if(stats){const all=pairHistory(),decided=all.filter(r=>r.actual!=='flat'),w=decided.filter(r=>r.win===true).length,l=decided.filter(r=>r.win===false).length,n=all.length-decided.length,rate=decided.length?Math.round(100*w/decided.length):0;const up=statsFor('up'),down=statsFor('down');stats.textContent=all.length?`${pair} · ${gran/60>=60?(gran/3600)+' h':(gran/60)+' min'}: ${w} aciertos / ${l} fallos / ${n} neutras (${rate}% en velas direccionales). ALZA ${up.wins}/${up.n} · BAJA ${down.wins}/${down.n}.`:`${pair}: todavía sin señales resueltas para esta temporalidad.`;}
-   if(list)list.innerHTML=rows.length?rows.slice(0,15).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'ALZA':'BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · próxima vela ${r.actual==='up'?'alcista':r.actual==='down'?'bajista':'plana'}</div>`).join(''):'Los resultados aparecerán después de cerrar la vela objetivo.';
+   if(list)list.innerHTML=rows.length?rows.slice(0,15).map(r=>`<div class="fx-h-row">${new Date(Number(r.epoch??r.targetEpoch??r.signalEpoch)*1000).toLocaleString('es-CL')} · ${r.signal==='up'?'ALZA':'BAJA'} · ${r.actual==='flat'?'➖ NEUTRA':r.win?'✅ ACERTÓ':'❌ FALLÓ'} · patrón ${r.patternKey?'guardado: '+r.patternKey.slice(0,42):'sin firma'} · próxima vela ${r.actual==='up'?'alcista':r.actual==='down'?'bajista':'plana'}</div>`).join(''):'Los resultados aparecerán después de cerrar la vela objetivo.';
  }
  function candleFrom(x){return {epoch:Number(x.epoch),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),closed:false};}
  function connect(){
@@ -5661,118 +5691,181 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const er=p?Math.abs(w[w.length-1]-w[0])/p:0,ax=A?A.adx:0;
    return {mode:((ax>=22&&er>=.25)||er>=.45)?'trend':'range',adx:ax,er,pdi:A?A.pdi:0,mdi:A?A.mdi:0};
  }
- function analyzeRaw(closed){
-   if(closed.length<MIN_BARS)return {kind:'wait',text:'ESPERAR · acumulando al menos '+MIN_BARS+' velas cerradas',why:`Velas cerradas disponibles: ${closed.length}/${MIN_BARS}.`};
-   const cl=closed.map(c=>c.close),a=closed[closed.length-1],b=closed[closed.length-2],c=closed[closed.length-3];
-   const e9=ema(cl,9),e21=ema(cl,21),R=regime(cl,closed),sel=$('fxMode')?.value||'auto',mode=sel==='auto'?R.mode:sel;
-   const rng=Math.max(a.high-a.low,1e-9),body=a.close-a.open,upW=a.high-Math.max(a.open,a.close),loW=Math.min(a.open,a.close)-a.low;
-   let s=0;const why=[],add=(v,t)=>{s+=v;why.push(t);};
-   if(mode==='trend'){
-     add(e9>e21?1:-1,e9>e21?'EMA 9 sobre 21':'EMA 9 bajo 21');
-     if(Math.abs(body)/rng>=.45)add(body>0?1:-1,'cuerpo amplio '+(body>0?'alcista':'bajista'));
-     if(a.close!==c.close)add(a.close>c.close?1:-1,'cierre '+(a.close>c.close?'ascendente':'descendente'));
-     add(R.pdi>R.mdi?1:-1,R.pdi>R.mdi?'+DI domina':'-DI domina');
-   }else{
-     const bb=boll(cl,20,2),r=rsi(cl,14),ref=closed.slice(-21,-1),hi=Math.max(...ref.map(x=>x.high)),lo=Math.min(...ref.map(x=>x.low)),span=Math.max(hi-lo,1e-9);
-     if(bb){
-       if(a.low<=bb.lo&&a.close>bb.lo)add(2,'rebote en banda inferior');else if(a.close<bb.lo)add(1,'cierre bajo banda inferior');
-       if(a.high>=bb.up&&a.close<bb.up)add(-2,'rechazo en banda superior');else if(a.close>bb.up)add(-1,'cierre sobre banda superior');
-     }
-     if(r!=null){if(r<=32)add(1,'RSI '+r.toFixed(0)+' sobrevendido');else if(r>=68)add(-1,'RSI '+r.toFixed(0)+' sobrecomprado');}
-     if(loW/rng>=.5)add(1,'mecha inferior larga');
-     if(upW/rng>=.5)add(-1,'mecha superior larga');
-     if(a.low<=lo+span*.1)add(1,'en el piso del rango');else if(a.high>=hi-span*.1)add(-1,'en el techo del rango');
-   }
-   if(b.close<b.open&&a.close>a.open&&a.close>=b.open&&a.open<=b.close)add(1,'envolvente alcista');
-   if(b.close>b.open&&a.close<a.open&&a.close<=b.open&&a.open>=b.close)add(-1,'envolvente bajista');
-   const kind=s>=FIRE?'up':s<=-FIRE?'down':'wait';
-   const tag=(mode==='trend'?'TENDENCIA':'LATERAL')+` · ADX ${R.adx.toFixed(0)} · ER ${R.er.toFixed(2)}`+(sel!=='auto'?' · manual':'');
-   const base='['+tag+'] '+(why.join(' · ')||'sin confluencia');
-   const out=(k,t,extra)=>({kind:k,text:t,why:base+(extra||''),last:a,mode,score:s,regime:tag,strength:Math.abs(s)>=FIRE+1?'FUERTE':'NORMAL'});
-   const modeTxt=mode==='trend'?'tendencia':'lateral';
-   if(kind==='wait')return out('wait','ESPERAR · '+modeTxt+' sin confluencia suficiente');
-   let extra='';
-   if(mode==='trend'){
-     // En tendencia el Momentum (misma fórmula de siempre) debe coincidir; en lateral se ignora porque va a favor del impulso y la reversión va en contra.
-     const mom=momentum(closed);
-     if(!mom||!mom.pred.length||!mom.media.length)return out('wait','ESPERAR · acumulando datos de Momentum');
-     const mv=mom.pred[mom.pred.length-1],ma=mom.media[mom.media.length-1],md=mv>ma?'up':mv<ma?'down':'wait';
-     if(md!==kind)return out('wait','ESPERAR · tendencia y Momentum no coinciden',' · Momentum '+(md==='up'?'alcista':md==='down'?'bajista':'neutro'));
-     extra=' · Momentum confirma';
-   }
-   const hs=statsFor(kind,mode),dirTxt=kind==='up'?'ALZA':'BAJA';
-   if(hs.n>=10&&hs.rate<.45)return out('wait','ESPERAR · historial débil de '+dirTxt+' en '+modeTxt,extra+` · ${dirTxt} en ${modeTxt}: ${Math.round(hs.rate*100)}% (${hs.n}); se baja a ESPERAR`);
-   extra+=hs.n>=10?` · historial ${dirTxt} en ${modeTxt}: ${Math.round(hs.rate*100)}% (${hs.n})`:` · historial ${modeTxt} aún corto (${hs.n}/10)`;
-   return out(kind,`${dirTxt} · ${Math.abs(s)>=FIRE+1?'FUERTE':'NORMAL'} · ${modeTxt}`,extra);
- }
- // Se calcula una sola vez por vela cerrada (antes se recalculaba varias veces por tick).
+ function analyzeRaw(closed){return smcProAnalyze(true);}
  function analyze(force){
    const closed=items.filter(c=>c.closed),last=closed[closed.length-1];
    const key=[pair,gran,last?last.epoch:0,closed.length,$('fxMode')?.value||'auto',fxHistory.length].join('|');
    if(!force&&anCache.key===key&&anCache.val)return anCache.val;
    const val=analyzeRaw(closed);anCache={key,val};return val;
  }
- const FULL_NEED=4,FULL_MIN_AGREE=3,FULL_MAX=7;
- let fullCache={key:'',val:null};
- function analyzeFull(force){
-   const base=analyze(force);
-   const closed=items.filter(c=>c.closed),last=closed[closed.length-1];
-   if(closed.length<MIN_BARS||!base.last)return base;
-   const mtf=mtfAnalyze(force);
-   const local=smcAnalysis(items);
-   const recent=local.events.filter(e=>e.index>=local.closedCount-3);
-   const localUp=recent.filter(e=>e.dir==='up').length,localDown=recent.filter(e=>e.dir==='down').length;
-   const localDir=localUp>localDown?'up':localDown>localUp?'down':'wait';
-   const h4Dir=mtf.biasUp?'up':mtf.biasDown?'down':'wait';
-   const lastM1=mtf.one?.[mtf.one.length-1],lastM15=mtf.fifteen?.[mtf.fifteen.length-1],lastH4=mtf.four?.[mtf.four.length-1];
-   const key=[pair,gran,last.epoch,base.kind,base.score,mtf.kind,h4Dir,
-     lastM1?.epoch||0,lastM15?.epoch||0,lastH4?.epoch||0,
-     mtfStreams.m1.status,mtfStreams.m15.status,mtfStreams.h4.status,
-     localDir,local.events.length,$('fxSmcPeriod')?.value||20,$('fxMode')?.value||'auto',fxHistory.length].join('|');
-   if(!force&&fullCache.key===key&&fullCache.val)return fullCache.val;
-   const sign=k=>k==='up'?1:k==='down'?-1:0;
-   const mom=momentum(closed);let momDir='wait';
-   if(mom&&mom.pred.length&&mom.media.length){const p=mom.pred[mom.pred.length-1],a=mom.media[mom.media.length-1];momDir=p>a?'up':p<a?'down':'wait';}
-   const votes=[
-     {n:'Motor Forex',w:2,v:sign(base.kind)},
-     {n:'Momentum',w:1,v:sign(momDir)},
-     {n:'SMC local',w:1,v:sign(localDir)},
-     {n:'SMC 1M/15M',w:2,v:gran===60?sign(mtf.kind):0},
-     {n:'Sesgo H4',w:1,v:sign(h4Dir)}
-   ];
-   const sum=votes.reduce((total,x)=>total+x.w*x.v,0),dir=sum>0?1:sum<0?-1:0;
-   const agree=votes.filter(x=>dir&&x.v===dir).length;
-   const veto=votes.filter(x=>dir&&x.w>=2&&x.v===-dir).map(x=>x.n);
-   const detail=votes.map(x=>x.n+' '+(x.v>0?'▲':x.v<0?'▼':'–')).join(' · ');
-   const ok=dir!==0&&Math.abs(sum)>=FULL_NEED&&agree>=FULL_MIN_AGREE&&!veto.length;
-   const kind=ok?(dir>0?'up':'down'):'wait',strength=Math.abs(sum)>=5.5?'FUERTE':'NORMAL';
-   const mode=base.mode||'trend',modeTxt=mode==='trend'?'tendencia':'lateral';
-   let text,why;
-   if(ok){
-     text=(dir>0?'ALZA':'BAJA')+' · '+strength+' · '+modeTxt+' · confluencia '+Math.abs(sum)+'/'+FULL_MAX;
-     why='[PUNTAJE '+(sum>0?'+':'')+sum+'/'+FULL_MAX+' · '+agree+'/5 fuentes alineadas] '+detail+' || '+base.why;
-   }else{
-     const reason=veto.length?'veto contrario de '+veto.join(', '):agree<FULL_MIN_AGREE?'solo '+agree+' fuentes alineadas (mín. '+FULL_MIN_AGREE+')':'puntaje '+Math.abs(sum)+'/'+FULL_NEED;
-     text='ESPERAR · confluencia incompleta · '+reason;
-     why='[PUNTAJE '+(sum>0?'+':'')+sum+'/'+FULL_MAX+' · '+agree+'/5 fuentes alineadas] '+detail+' || '+base.why;
+ const SMC_PRO_VERSION='BARRIDO Y REVERSIÓN';
+ let smcProCache={key:'',val:null};
+ const smcNum=(v,lo,hi,def)=>{const n=Number(v);return Math.max(lo,Math.min(hi,Number.isFinite(n)?Math.floor(n):def));};
+ const SMC_BASE_RULES={impulse:.60,maxBars:30,mssLookback:5,minFvgGap:0};
+ const SMC_TRAINING={key:'',val:null};
+ function testSmpProfile(bars,period,impulseLimit,maxBars,mssLookback,minFvgGap){
+   const hi=(end,len)=>{let v=-Infinity;for(let j=Math.max(0,end-len);j<end;j++)v=Math.max(v,bars[j].high);return v;};
+   const lo=(end,len)=>{let v=Infinity;for(let j=Math.max(0,end-len);j<end;j++)v=Math.min(v,bars[j].low);return v;};
+   const make=()=>({active:0,age:0,impulse:0,mss:0,fvg:0,retest:0,complete:0});
+   let bull=make(),bear=make();const results=[];
+   for(let i=Math.max(period+1,16);i<bars.length-1;i++){
+     const c=bars[i],prev=bars[i-1],res=hi(i,period),sup=lo(i,period),prevRes=hi(i-1,period),prevSup=lo(i-1,period);
+     const range=c.high-c.low,body=Math.abs(c.close-c.open),strongUp=range>0&&c.close>c.open&&body>=range*impulseLimit,strongDown=range>0&&c.close<c.open&&body>=range*impulseLimit;
+     const mssUp=c.close>hi(i,mssLookback)&&prev.close<=hi(i-1,mssLookback),mssDown=c.close<lo(i,mssLookback)&&prev.close>=lo(i-1,mssLookback);
+     const fvgUp=c.low-bars[i-2].high>range*minFvgGap,fvgDown=bars[i-2].low-c.high>range*minFvgGap;
+     const retestUp=prev.close>prevRes&&c.low<=prevRes&&c.close>prevRes,retestDown=prev.close<prevSup&&c.high>=prevSup&&c.close<prevSup;
+     const startUp=c.low<sup&&c.close>sup,startDown=c.high>res&&c.close<res;
+     const process=(state,start,strong,mss,fvg,retest,dir)=>{
+       let hit=false;
+       if(start&&(state.active===0||state.complete===1)){Object.assign(state,{active:1,age:0,impulse:0,mss:0,fvg:0,retest:0,complete:0});}
+       else if(state.active===1&&state.age<maxBars&&state.complete===0){
+         const oldRetest=state.retest;
+         if(state.impulse===0&&strong)state.impulse=1;
+         if(state.mss===0&&mss)state.mss=1;
+         if(state.fvg===0&&fvg)state.fvg=1;
+         if(state.retest===0&&retest)state.retest=1;
+         if(oldRetest===0&&retest&&state.impulse===1&&state.mss===1&&state.fvg===1)hit=true;
+         state.age++;
+         state.complete=state.impulse===1&&state.mss===1&&state.fvg===1&&state.retest===1?1:0;
+       }else if(!(state.active===1&&state.complete===1))Object.assign(state,{active:0,age:0,impulse:0,mss:0,fvg:0,retest:0,complete:0});
+       if(hit){const next=bars[i+1],actual=next.close>next.open?'up':next.close<next.open?'down':'flat';if(actual!=='flat')results.push({index:i,dir,win:actual===dir});}
+     };
+     process(bull,startUp,strongUp,mssUp,fvgUp,retestUp,'up');
+     process(bear,startDown,strongDown,mssDown,fvgDown,retestDown,'down');
    }
-   const val={...base,kind,text,why,score:sum,strength,confluence:{sum,max:FULL_MAX,agree,veto,votes}};
-   fullCache={key,val};return val;
+   return results;
  }
- function speakSignal(a){
+ function tuneSMCRules(bars,period){
+   const key=[bars.length,bars[0]?.epoch||0,bars[bars.length-1]?.epoch||0,bars[bars.length-1]?.close||0,period].join('|');
+   if(SMC_TRAINING.key===key&&SMC_TRAINING.val)return SMC_TRAINING.val;
+   const candidates=[];
+   for(const impulse of [.50,.55,.60,.65,.70])for(const maxBars of [15,20,25,30,35,40])for(const mssLookback of [3,5,8])for(const minFvgGap of [0,.05,.10]){
+     const outcomes=testSmpProfile(bars,period,impulse,maxBars,mssLookback,minFvgGap),cut=Math.floor(bars.length*.70);
+     const train=outcomes.filter(x=>x.index+1<cut),valid=outcomes.filter(x=>x.index>=cut);
+     const wr=a=>a.length?a.filter(x=>x.win).length/a.length:0;
+     candidates.push({impulse,maxBars,mssLookback,minFvgGap,trainN:train.length,trainRate:wr(train),validN:valid.length,validRate:wr(valid),total:outcomes.length});
+   }
+   const baseline=candidates.find(x=>x.impulse===SMC_BASE_RULES.impulse&&x.maxBars===SMC_BASE_RULES.maxBars&&x.mssLookback===SMC_BASE_RULES.mssLookback&&x.minFvgGap===SMC_BASE_RULES.minFvgGap);
+   let chosen={...baseline,learned:false,reason:'Base SMC EXT PRO'};
+   // Select exactly one challenger using the earlier 70% training segment; touch the later 30% only once to validate it.
+   const trainRank=candidates.filter(x=>x.trainN>=8&&x.trainRate>=.50);
+   trainRank.sort((a,b)=>b.trainRate-a.trainRate||b.trainN-a.trainN||Math.abs(a.impulse-SMC_BASE_RULES.impulse)-Math.abs(b.impulse-SMC_BASE_RULES.impulse)||(Math.abs(a.maxBars-SMC_BASE_RULES.maxBars)-Math.abs(b.maxBars-SMC_BASE_RULES.maxBars))||Math.abs(a.mssLookback-SMC_BASE_RULES.mssLookback)-Math.abs(b.mssLookback-SMC_BASE_RULES.mssLookback)||Math.abs(a.minFvgGap-SMC_BASE_RULES.minFvgGap)-Math.abs(b.minFvgGap-SMC_BASE_RULES.minFvgGap));
+   const challenger=trainRank.find(x=>x.impulse!==SMC_BASE_RULES.impulse||x.maxBars!==SMC_BASE_RULES.maxBars||x.mssLookback!==SMC_BASE_RULES.mssLookback||x.minFvgGap!==SMC_BASE_RULES.minFvgGap);
+   if(challenger&&baseline&&challenger.validN>=5&&baseline.validN>=5&&challenger.validRate>=Math.max(.50,baseline.validRate+.05))chosen={...challenger,learned:true,reason:'Ajustada: mejor en entrenamiento y validada en bloque cronológico posterior'};
+   const result={...chosen,baselineRate:baseline?.validRate||0,profilesTested:candidates.length,cut:Math.floor(bars.length*.70),minimumTrain:8,minimumValidation:5,selection:'single chronological holdout'};
+   SMC_TRAINING.key=key;SMC_TRAINING.val=result;return result;
+ }
+ function smcProAnalyze(force){
+   const bars=items.filter(c=>c.closed),n=bars.length;
+   const period=smcNum($('fxSmcPeriod')?.value,5,8,8);
+   const traceLength=smcNum($('fxSmcTraceLength')?.value,4,20,8);
+   const showTraces=$('fxSmcShowTraces')?.checked!==false;
+   const last=bars[n-1],key=[pair,gran,n,last?.epoch||0,last?.close||0,period,traceLength,showTraces,fxHistory.length].join('|');
+   if(!force&&smcProCache.key===key&&smcProCache.val)return smcProCache.val;
+   const events=[],levels=[],strongRatio=.55,lookback=period;
+   const empty=()=>({phase:'idle',direction:null,sweepIndex:-1,sweepLevel:null,confirmCount:0,moveIndex:-1,zoneCount:0,zoneLevel:null,zoneColor:null,zoneType:null,age:0});
+   let state=empty(),latestSignal=null,latestSweep=null,zoneLabel='buscando barrido de liquidez';
+   const candleDir=c=>c.close>c.open?'up':c.close<c.open?'down':'flat';
+   const strong=(c,dir)=>{const range=c.high-c.low,body=Math.abs(c.close-c.open);return range>0&&candleDir(c)===dir&&body/range>=strongRatio;};
+   const add=(i,type,dir,price,color,signalKind=null,patternKey=null)=>{const e={index:i,epoch:bars[i].epoch,type,dir,price,color};events.push(e);if(signalKind)latestSignal={index:i,kind:signalKind,event:e,patternKey};};
+   const addLevel=(i,price,color,type)=>{if(!Number.isFinite(price))return;levels.push({index:i,epoch:bars[i].epoch,price,color,type});};
+   const touches=(c,lv)=>c.low<=lv.price&&c.high>=lv.price;
+   const touchFromAbove=(c,prev,lv)=>touches(c,lv)&&prev.close>lv.price&&c.low<=lv.price;
+   const touchFromBelow=(c,prev,lv)=>touches(c,lv)&&prev.close<lv.price&&c.high>=lv.price;
+   for(let i=Math.max(lookback,4);i<n;i++){
+     const c=bars[i],prev=bars[i-1],from=Math.max(0,i-lookback),prior=bars.slice(from,i);
+     const priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
+     // Only levels that existed before this candle can define the later zone X touch.
+     const activeLevels=levels.filter(lv=>lv.index<i&&i-lv.index<=300);
+     const sweepBear=c.high>priorHigh&&c.close<priorHigh&&c.close<c.open;
+     const sweepBull=c.low<priorLow&&c.close>priorLow&&c.close>c.open;
+     if(sweepBear||sweepBull){
+       const dir=sweepBear?'down':'up';
+       if(state.phase==='idle'||state.direction!==dir){
+         state={phase:'confirm',direction:dir,sweepIndex:i,sweepLevel:sweepBear?priorHigh:priorLow,confirmCount:0,moveIndex:-1,zoneCount:0,zoneLevel:null,zoneColor:null,zoneType:null,age:0};
+         latestSweep={index:i,dir};
+         add(i,sweepBear?'BARRIDO BAJISTA':'BARRIDO ALCISTA',dir,state.sweepLevel,sweepBear?'#FF5252':'#00C853');
+         zoneLabel='barrido detectado; esperando dos velas fuertes consecutivas';
+       }
+     } else if(state.phase==='confirm'){
+       state.age++;const dir=state.direction;
+       if(strong(c,dir))state.confirmCount++;else state.confirmCount=0;
+       if(state.confirmCount>=2){
+         const pk=dir==='down'?'sweep_bear_confirm_2_red':'sweep_bull_confirm_2_green';
+         add(i,dir==='down'?'ENTRADA BAJISTA':'ENTRADA ALCISTA',dir,c.close,dir==='down'?'#FF1744':'#00C853',dir,pk);
+         state.phase='move';state.moveIndex=i;state.age=0;state.zoneCount=0;state.zoneLevel=null;zoneLabel='entrada confirmada; siguiendo el movimiento hasta un nivel verde, rojo o morado';
+       } else if(state.age>8){state=empty();zoneLabel='barrido vencido sin dos velas fuertes consecutivas';}
+     } else if(state.phase==='move'){
+       state.age++;const down=state.direction==='down';
+       const candidates=activeLevels.filter(lv=>down?touchFromAbove(c,prev,lv):touchFromBelow(c,prev,lv));
+       if(candidates.length){
+         const lv=candidates.sort((a,b)=>down?b.price-a.price:a.price-b.price)[0];
+         state.phase='zone-confirm';state.zoneCount=0;state.zoneLevel=lv.price;state.zoneColor=lv.color;state.zoneType=lv.type;state.age=0;
+         add(i,down?'TOQUE NIVEL · BUSCANDO REVERSIÓN ALCISTA':'TOQUE NIVEL · BUSCANDO REVERSIÓN BAJISTA',down?'up':'down',lv.price,lv.color);
+         zoneLabel=`precio tocó nivel ${lv.type} ${lv.color==='purple'?'morado':lv.color==='red'?'rojo':'verde'} (${lv.price}); esperando dos velas fuertes de reversión`;
+         if(strong(c,down?'up':'down'))state.zoneCount=1;
+       }
+     } else if(state.phase==='zone-confirm'){
+       state.age++;const down=state.direction==='down',reversal=down?'up':'down';
+       const extended=down?c.low<state.zoneLevel:c.high>state.zoneLevel;
+       const lost=down?c.close<state.zoneLevel:c.close>state.zoneLevel;
+       if(extended||lost){state.phase='move';state.zoneCount=0;zoneLabel='el precio atravesó el nivel sin confirmar; esperando otro nivel de color';}
+       else{
+         if(strong(c,reversal))state.zoneCount++;else state.zoneCount=0;
+         zoneLabel=`toque ${state.zoneType} ${state.zoneColor==='purple'?'morado':state.zoneColor==='red'?'rojo':'verde'} en ${state.zoneLevel} · velas fuertes de reversión ${state.zoneCount}/2`;
+         if(state.zoneCount>=2){
+           const pk=down?'return_bear_sweep_at_colored_level_2_green':'return_bull_sweep_at_colored_level_2_red';
+           add(i,down?'REVERSIÓN ALCISTA · NIVEL '+state.zoneType:'REVERSIÓN BAJISTA · NIVEL '+state.zoneType,reversal,c.close,reversal==='up'?'#00C853':'#FF1744',reversal,pk);
+           state=empty();zoneLabel='dos velas fuertes tras tocar el nivel; posible reversión hacia el origen del barrido';
+         }
+       }
+     }
+     // Levels from the submitted SMC ZONAS PRO indicator.
+     const body=Math.abs(c.close-c.open),range=c.high-c.low,bullStrong=range>0&&c.close>c.open&&body>=range*strongRatio,bearStrong=range>0&&c.close<c.open&&body>=range*strongRatio;
+     const breakUp=bullStrong&&[1,2,3,4,5].every(k=>c.close>bars[i-k].high);
+     const breakDown=bearStrong&&[1,2,3,4,5].every(k=>c.close<bars[i-k].low);
+     const chochUp=breakUp&&bars[i-1].close<bars[i-2].close&&bars[i-2].close<bars[i-3].close&&bars[i-3].close<bars[i-4].close;
+     const chochDown=breakDown&&bars[i-1].close>bars[i-2].close&&bars[i-2].close>bars[i-3].close&&bars[i-3].close>bars[i-4].close;
+     if(breakUp){addLevel(i,bars[i-1].high,'green',chochUp?'DEMANDA CHOCH':'DEMANDA BOS');addLevel(i,bars[i-1].low,'green',chochUp?'DEMANDA CHOCH':'DEMANDA BOS');}
+     if(breakDown){addLevel(i,bars[i-1].high,'red',chochDown?'OFERTA CHOCH':'OFERTA BOS');addLevel(i,bars[i-1].low,'red',chochDown?'OFERTA CHOCH':'OFERTA BOS');}
+     const resistance=bars[i-2].high>bars[i-1].high&&bars[i-2].high>c.high&&bars[i-2].high>bars[i-3].high&&bars[i-2].high>bars[i-4].high;
+     const support=bars[i-2].low<bars[i-1].low&&bars[i-2].low<c.low&&bars[i-2].low<bars[i-3].low&&bars[i-2].low<bars[i-4].low;
+     if(resistance)addLevel(i,bars[i-2].high,'red','LIQUIDEZ / RESISTENCIA');
+     if(support)addLevel(i,bars[i-2].low,'green','LIQUIDEZ / SOPORTE');
+     const prevRange=bars[i-1].high-bars[i-1].low;
+     if(c.low>bars[i-2].high&&c.low-bars[i-2].high>prevRange*.10){addLevel(i,c.low,'green','FVG ALCISTA');addLevel(i,bars[i-2].high,'green','FVG ALCISTA');}
+     if(c.high<bars[i-2].low&&bars[i-2].low-c.high>prevRange*.10){addLevel(i,bars[i-2].low,'purple','FVG BAJISTA');addLevel(i,c.high,'purple','FVG BAJISTA');}
+     const breakerUp=bullStrong&&c.close>bars[i-1].high&&bars[i-1].close<bars[i-1].open;
+     const breakerDown=bearStrong&&c.close<bars[i-1].low&&bars[i-1].close>bars[i-1].open;
+     if(breakerUp){addLevel(i,bars[i-1].high,'green','BREAKER ALCISTA');addLevel(i,bars[i-1].low,'green','BREAKER ALCISTA');}
+     if(breakerDown){addLevel(i,bars[i-1].high,'red','BREAKER BAJISTA');addLevel(i,bars[i-1].low,'red','BREAKER BAJISTA');}
+   }
+   const current=latestSignal&&latestSignal.index===n-1?latestSignal:null;
+   const kind=current?current.kind:'wait',signal=current?current.event:null;
+   const learning=current?{status:'SECUENCIA CONFIRMADA',samples:0,wins:0,rate:null,patternKey:current.patternKey}:{status:'ESPERANDO SECUENCIA',samples:0,wins:0,rate:null,patternKey:null};
+   const summary=kind==='down'?'Barrido arriba y dos velas rojas fuertes: posible entrada bajista.':kind==='up'?'Barrido abajo y dos velas verdes fuertes: posible entrada alcista.':'Esperar barrido, dos velas fuertes y, para la reversión, toque de nivel verde, rojo o morado más dos velas fuertes opuestas.';
+   const phaseStatus=state.phase==='confirm'?`BARRIDO ${state.direction==='down'?'BAJISTA':'ALCISTA'} · velas fuertes ${state.confirmCount}/2`:state.phase==='move'?`ENTRADA ${state.direction==='down'?'BAJISTA':'ALCISTA'} confirmada · esperando toque de nivel verde, rojo o morado`:state.phase==='zone-confirm'?`TOQUE DE NIVEL ${state.zoneType} · reversión fuerte ${state.zoneCount}/2`:latestSweep?'secuencia completada; esperando nuevo barrido':'buscando barrido sobre/bajo el extremo de las '+lookback+' velas cerradas';
+   const text=signal?signal.type:state.phase==='confirm'?phaseStatus:state.phase==='zone-confirm'?phaseStatus:`ESPERAR · ${phaseStatus}`;
+   const why=`${summary} · ${zoneLabel} · Vela fuerte: cuerpo ≥${Math.round(strongRatio*100)}% del rango. Zona X: toque de un nivel verde, rojo o morado calculado según el indicador SMC ZONAS PRO enviado; no es una ventana fija de velas. El barrido se detecta frente al extremo de las ${lookback} velas previas.`;
+   const bull=state.phase==='confirm'&&state.direction==='up',bear=state.phase==='confirm'&&state.direction==='down';
+   const val={kind,text,why,last,mode:'liquidity-sweep-reversal',score:signal?1:0,strength:signal?'CONFIRMADA':'ESPERA',learning,smc:{period,traceLength,showTraces,events,levels:levels.slice(-160),bull:{active:bull,age:state.age,impulse:0,mss:0,fvg:0,retest:0},bear:{active:bear,age:state.age,impulse:0,mss:0,fvg:0,retest:0},patterns:{},signal,flowStatus:phaseStatus,learningSummary:{results:fxHistory.length,patterns:0,trained:0,adaptive:false,impulse:strongRatio,maxBars:8,mssLookback:0,minFvgGap:0,validationN:0,reason:'Barrido, dos velas fuertes y toque de nivel coloreado; basado en SMC ZONAS PRO.'}}};
+   smcProCache={key,val};return val;
+ }
+ function analyze(force){return smcProAnalyze(force);}
+  function speakSignal(a){
    if(!voiceEnabled||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
    if(items.filter(c=>c.closed).length<MIN_BARS)return;
    const key=pair+'|'+gran+'|'+a.kind;if(key===lastSpokenKey)return;
    const now=Date.now();if(now-lastSpokenAt<3500)return;
    lastSpokenKey=key;lastSpokenAt=now;
-   const tf=gran===60?'1 minuto':gran===300?'5 minutos':gran===900?'15 minutos':'1 hora';
+   const tf=gran===120?'2 minutos':gran===300?'5 minutos':gran===900?'15 minutos':'1 hora';
    const msg=a.kind==='up'?`Señal de análisis Forex: posible sesgo al alza en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:a.kind==='down'?`Señal de análisis Forex: posible sesgo a la baja en ${pair}, temporalidad de ${tf}. No es una instrucción para entrar.`:`Análisis Forex: esperar, sin señal clara para ${pair}, temporalidad de ${tf}.`;
    try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(msg);u.lang='es-CL';u.rate=1;window.speechSynthesis.speak(u);}catch(_){}
  }
  function primeForecast(){
    const closed=items.filter(c=>c.closed);if(!historyReady||closed.length<MIN_BARS)return;
-   const latest=closed[closed.length-1],a=analyzeFull();
-   pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?{pair,gran,mode:a.mode,signal:a.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
+   const latest=closed[closed.length-1],a=analyze();
+   pendingForecast=(latest&&(a.kind==='up'||a.kind==='down'))?{pair,gran,mode:a.mode,signal:a.kind,patternKey:a.learning?.patternKey||a.smc?.signal?.patternKey||null,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function updateOutcome(a){
    if(!historyReady)return;
@@ -5784,13 +5877,13 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      const record={...pendingForecast,actual,win,settledAt:Date.now()};fxHistory.push(record);saveHistory(record);renderHistory();
    }
    lastClosedEpochSeen=latest.epoch;
-   const raw=analyzeFull();
-   pendingForecast=(raw.kind==='up'||raw.kind==='down')?{pair,gran,mode:raw.mode,signal:raw.kind,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
+   const raw=analyze();
+   pendingForecast=(raw.kind==='up'||raw.kind==='down')?{pair,gran,mode:raw.mode,signal:raw.kind,patternKey:raw.learning?.patternKey||raw.smc?.signal?.patternKey||null,createdAt:Date.now(),signalEpoch:latest.epoch,targetEpoch:latest.epoch+gran}:null;
  }
  function render(){
-   draw();const a=analyzeFull(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
+   draw();const a=analyze(),sig=$('fxSignal'),why=$('fxReasons'),ohlc=$('fxOhlc');
    if(sig){sig.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');sig.textContent=a.text;}
-   if(why){const m=gran===60?mtfAnalyze():null;why.textContent='Lectura: '+a.why+(m&&a.kind!=='wait'&&m.kind===a.kind?' · ✅ coincide con 1M/15M/H4':'');}
+   if(why)why.textContent='Lectura: '+a.why;
    if(ohlc&&a.last)ohlc.textContent=`Última vela cerrada · O ${a.last.open} · H ${a.last.high} · L ${a.last.low} · C ${a.last.close}`;
    updateOutcome(a);speakSignal(a);
  }
@@ -5867,31 +5960,31 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    return {upLine,downLine,events,period,closedCount};
  }
  function mtfSetText(id,text){const el=$(id);if(el)el.textContent=text;}
- function mtfConnect(){
+ function legacyMtfConnect(){
    const gen=++mtfGeneration;mtfPair=$('fxPair')?.value||'frxEURUSD';
    for(const key of ['m1','m15','h4']){
      if(mtfRetries[key]){clearTimeout(mtfRetries[key]);mtfRetries[key]=null;}
      if(mtfSockets[key]){try{mtfSockets[key].onclose=null;mtfSockets[key].close();}catch(_){}mtfSockets[key]=null;}
      mtfStreams[key].bars=[];mtfStreams[key].status='CONECTANDO';
    }
-   mtfZones={demand:null,supply:null};mtfLastSignalKey='';mtfUsedZones={demand:null,supply:null};mtfCache={key:'',val:null};mtfRender();
+   mtfZones={demand:null,supply:null};mtfLastSignalKey='';mtfUsedZones={demand:null,supply:null};mtfCache={key:'',val:null};legacyMtfRender();
    for(const key of ['m1','m15','h4'])mtfOpenStream(key,gen);
  }
  function mtfOpenStream(key,gen){
    const stream=mtfStreams[key];let ws;
-   try{ws=new WebSocket(ENDPOINT);mtfSockets[key]=ws;}catch(_){stream.status='ERROR DE CONEXIÓN';mtfRender();mtfScheduleRetry(key,gen);return;}
+   try{ws=new WebSocket(ENDPOINT);mtfSockets[key]=ws;}catch(_){stream.status='ERROR DE CONEXIÓN';legacyMtfRender();mtfScheduleRetry(key,gen);return;}
    ws.onopen=()=>{
      if(gen!==mtfGeneration)return;
-     stream.status='CARGANDO '+(key==='m1'?'1M':key==='m15'?'15M':'H4');mtfRender();
+     stream.status='CARGANDO '+(key==='m1'?'1M':key==='m15'?'15M':'H4');legacyMtfRender();
      ws.send(JSON.stringify({ticks_history:mtfPair,adjust_start_time:1,count:600,end:'latest',style:'candles',granularity:stream.gran,subscribe:1,req_id:mtfRequestId++}));
    };
    ws.onmessage=ev=>{
      if(gen!==mtfGeneration)return;let m;try{m=JSON.parse(ev.data);}catch(_){return;}
-     if(m.error){stream.status='ERROR: '+(m.error.message||'datos');mtfRender();return;}
+     if(m.error){stream.status='ERROR: '+(m.error.message||'datos');legacyMtfRender();return;}
      if(Array.isArray(m.candles)){
        stream.bars=m.candles.filter(okCandle).map(c=>({...c,epoch:Number(c.epoch),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),closed:false}));
        if(stream.bars.length)stream.bars.slice(0,-1).forEach(c=>c.closed=true);
-       stream.status='LIVE';mtfRender();draw();return;
+       stream.status='LIVE';legacyMtfRender();draw();return;
      }
      if(m.ohlc&&okCandle(m.ohlc)){
        const incoming={...m.ohlc,epoch:Number(m.ohlc.epoch),open:Number(m.ohlc.open),high:Number(m.ohlc.high),low:Number(m.ohlc.low),close:Number(m.ohlc.close),closed:false};
@@ -5901,11 +5994,11 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
        else if(!last||incoming.epoch>last.epoch)bars.push(incoming);
        else return;
        if(bars.length>600)stream.bars=bars.slice(-600);
-       stream.status='LIVE';mtfRender();draw();
+       stream.status='LIVE';legacyMtfRender();draw();
      }
    };
-   ws.onerror=()=>{if(gen!==mtfGeneration)return;stream.status='ERROR DE RED';mtfRender();};
-   ws.onclose=()=>{if(gen!==mtfGeneration)return;mtfSockets[key]=null;stream.status='REINTENTANDO';mtfRender();mtfScheduleRetry(key,gen);};
+   ws.onerror=()=>{if(gen!==mtfGeneration)return;stream.status='ERROR DE RED';legacyMtfRender();};
+   ws.onclose=()=>{if(gen!==mtfGeneration)return;mtfSockets[key]=null;stream.status='REINTENTANDO';legacyMtfRender();mtfScheduleRetry(key,gen);};
  }
  function mtfScheduleRetry(key,gen){
    if(mtfRetries[key])clearTimeout(mtfRetries[key]);
@@ -5930,7 +6023,7 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    }
    return {demand,supply};
  }
- function mtfAnalyze(force){
+ function legacyMtfAnalyze(force){
    const one=mtfClosed('m1'),fifteen=mtfClosed('m15'),four=mtfClosed('h4');
    const stateNames=['1M','15M','H4'];
    const statuses=[mtfStreams.m1.status,mtfStreams.m15.status,mtfStreams.h4.status];
@@ -5982,8 +6075,8 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const val={kind,strength,why,biasUp,biasDown,fast,slow,last4,demand:d,supply:s,one,fifteen,four,sweepDown,sweepUp,mssUp,mssDown};
    mtfCache={key:cacheKey,val};return val;
  }
- function mtfRender(){
-   const a=mtfAnalyze();
+ function legacyMtfRender(){
+   const a=legacyMtfAnalyze();
    const states=['1M','15M','H4'].map((n,i)=>n+': '+mtfStreams[['m1','m15','h4'][i]].status+' ('+mtfStreams[['m1','m15','h4'][i]].bars.filter(c=>c.closed).length+' cerradas)');
    mtfSetText('fxMtfStatus',states.join(' · '));
    const bias=a.biasUp?'ALCISTA':a.biasDown?'BAJISTA':'NEUTRO / aprendiendo';
@@ -5995,9 +6088,9 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    const signal=$('fxMtfSignal');if(signal){signal.className='fx-signal'+(a.kind==='up'?' up':a.kind==='down'?' down':'');signal.textContent=a.kind==='up'?'COMPRA 1M · zona 15M + rechazo · '+a.strength:a.kind==='down'?'VENTA 1M · zona 15M + rechazo · '+a.strength:'ESPERAR · SMC H4 / 15M / 1M';}
    mtfSetText('fxMtfReason',a.why+' · Se evalúan velas cerradas; no ejecuta operaciones.');
  }
- function drawMtfZones(ctx,visible,slot,y){
+ function legacyDrawMtfZones(ctx,visible,slot,y){
    if(Number($('fxGranularity')?.value||60)!==60)return;
-   const result=mtfAnalyze(),start=items.length-visible;
+   const result=legacyMtfAnalyze(),start=items.length-visible;
    for(const [zone,color,label] of [[result.demand,'#19F5A5','DEMANDA 15M'],[result.supply,'#FF496D','OFERTA 15M']]){
      if(!zone)continue;
      let x0=0;for(let k=0;k<visible;k++){if(items[start+k].epoch>=zone.epoch){x0=k*slot;break;}}
@@ -6036,7 +6129,34 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
      ctx.fillText(label,x,markerY+(e.dir==='up'?15:-8));ctx.restore();
    }
    const info=$('fxSmcStatus');
-   if(info)info.textContent=`SMC · niveles de ${result.period} velas · ${result.events.length} eventos visibles en ${Math.min(visibleCount,result.closedCount)} velas cerradas`;
+   if(info)info.textContent=`Barridos y niveles coloreados · ${result.events.length} eventos · ${result.levels?.length||0} niveles verdes/rojos/morados`;
+ }
+ function drawSmcPro(ctx,result,all,visible,w,h,pad,ph,slot,y){
+   const cfg=result.smc||{},events=cfg.events||[],levels=cfg.levels||[],start=all.length-visible;
+   const levelColors={green:'#00C853',red:'#FF1744',purple:'#E040FB'};
+   for(const lv of levels){if(lv.index>=all.length||lv.index<start-visible*3)continue;const fromX=Math.max(0,(lv.index-start)*slot+slot/2),yy=y(lv.price);if(yy<0||yy>h)continue;ctx.save();ctx.globalAlpha=.58;ctx.strokeStyle=levelColors[lv.color]||'#E040FB';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(fromX,yy);ctx.lineTo(w,yy);ctx.stroke();ctx.setLineDash([]);ctx.restore();}
+   if(cfg.showTraces){
+     const length=cfg.traceLength||8,colors={
+       'BOS ALCISTA':'#00E676','BOS BAJISTA':'#FF1744','BARRIDO ALCISTA':'#00E5FF','BARRIDO BAJISTA':'#FF9100',
+       'RETEST ALCISTA':'#B2FF59','RETEST BAJISTA':'#FF5252','ENTRADA ALCISTA':'#00E676','ENTRADA BAJISTA':'#FF1744','REVERSIÓN ALCISTA · HACIA ORIGEN DEL BARRIDO':'#00E676','REVERSIÓN BAJISTA · HACIA ORIGEN DEL BARRIDO':'#FF1744','ETAPA IMPULSO ALCISTA':'#00E676','ETAPA IMPULSO BAJISTA':'#FF1744',
+       'ETAPA MSS ALCISTA':'#76FF03','ETAPA MSS BAJISTA':'#FF5252','ETAPA FVG ALCISTA':'#00E5FF','ETAPA FVG BAJISTA':'#FF4081'};
+     for(const e of events){if(e.index<start||e.index>=start+visible||!Number.isFinite(e.price))continue;
+       const x=(e.index-start)*slot+slot/2,limit=Math.min(w,x+length*slot),yy=y(e.price);
+       if(yy<0||yy>h)continue;ctx.save();ctx.strokeStyle=colors[e.type]||e.color||'#80CBC4';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(limit,yy);ctx.stroke();ctx.restore();
+     }
+   }
+   const stage=$('fxSmcStages');
+   if(stage){
+     const l=cfg.learningSummary||{results:0,patterns:0,trained:0};
+     stage.textContent=`Secuencia actual: ${cfg.flowStatus||'esperando datos'} · confirmación: dos velas consecutivas con cuerpo ≥55% del rango · niveles verdes, rojos y morados · aprendizaje: ${l.results} resultados.`;
+   }
+   for(const e of events){if(e.index<start||e.index>=start+visible)continue;
+     const x=(e.index-start)*slot+slot/2,c=all[e.index],up=e.dir==='up',baseY=y(e.price??(up?c.low:c.high)),mark=baseY+(up?10:-10);
+     ctx.save();ctx.fillStyle=e.color||'#dbeaff';ctx.strokeStyle=e.color||'#dbeaff';ctx.beginPath();
+     if(up){ctx.moveTo(x,mark-4);ctx.lineTo(x-4,mark+4);ctx.lineTo(x+4,mark+4);}else if(e.dir==='down'){ctx.moveTo(x,mark+4);ctx.lineTo(x-4,mark-4);ctx.lineTo(x+4,mark-4);}else{ctx.arc(x,mark,3,0,Math.PI*2);}
+     if(e.dir==='wait')ctx.fill();else{ctx.closePath();ctx.fill();}
+     const label=e.type.replace('ETAPA ','').replace('POSIBLE ENTRADA ','');ctx.font='bold 8px sans-serif';ctx.textAlign='center';ctx.fillText(label,x,mark+(up?13:-7));ctx.restore();
+   }
  }
  function draw(){if(drawQ)return;drawQ=true;requestAnimationFrame(()=>{drawQ=false;drawNow();});}
  function drawNow(){
@@ -6049,11 +6169,12 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
    let lo=Math.min(...a.map(c=>c.low)),hi=Math.max(...a.map(c=>c.high));if(hi===lo){hi+=1;lo-=1;}
    const pad=12,ph=h-2*pad,slot=w/a.length,cw=Math.max(2,slot*.62),y=v=>pad+(hi-v)/(hi-lo)*ph;
    a.forEach((c,i)=>{const x=i*slot+slot/2,up=c.close>=c.open,color=up?'#20e3a2':'#ff5475';ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const top=y(Math.max(c.open,c.close)),bottom=y(Math.min(c.open,c.close));ctx.fillRect(x-cw/2,top,Math.max(1,cw),Math.max(1,bottom-top));});
-   drawSmc(ctx,items,a.length,w,h,pad,ph,slot,y);
-   drawMtfZones(ctx,a.length,slot,y);
+   drawSmcPro(ctx,analyze(),items,a.length,w,h,pad,ph,slot,y);
  }
  const smcPeriodInput=$('fxSmcPeriod');
- smcPeriodInput?.addEventListener('change',()=>{draw();});
+ smcPeriodInput?.addEventListener('change',()=>{smcProCache={key:'',val:null};render();});
+ $('fxSmcTraceLength')?.addEventListener('change',()=>{smcProCache={key:'',val:null};draw();});
+ $('fxSmcShowTraces')?.addEventListener('change',()=>{smcProCache={key:'',val:null};draw();});
  const voiceBtn=$('fxVoiceToggle');
  voiceBtn?.addEventListener('click',()=>{
    if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){status('VOZ NO DISPONIBLE EN ESTE NAVEGADOR');return;}
@@ -6064,21 +6185,18 @@ try{prediction.setAttribute('aria-live','polite');}catch(e){}
  });
  $('fxMode')?.addEventListener('change',()=>render());
  $('fxManual')?.addEventListener('click',()=>{
-   const a=analyzeFull(true),m=mtfAnalyze(true),out=$('fxManualOut'),lab=k=>k==='up'?'ALZA':k==='down'?'BAJA':'ESPERAR';
-   const tf=gran===60?'1 min':(gran/60)+' min',agree=a.kind!=='wait'&&a.kind===m.kind&&gran===60;
-   const msg=`⚡ ${new Date().toLocaleTimeString('es-CL')} · ${pair} ${tf} · ${a.regime||'sin datos'} · Motor: ${lab(a.kind)}${a.strength&&a.kind!=='wait'?' '+a.strength:''} · 1M/15M/H4: ${lab(m.kind)}${m.strength&&m.kind!=='wait'?' '+m.strength:''}${agree?' · ✅ COINCIDEN':''}`;
+   const a=analyze(true),out=$('fxManualOut'),lab=k=>k==='up'?'ALZA':k==='down'?'BAJA':'ESPERAR';
+   const tf=gran===120?'2 min':(gran/60)+' min';
+   const msg=`⚡ ${new Date().toLocaleTimeString('es-CL')} · ${pair} ${tf} · Barrido y reversión: ${lab(a.kind)} · ${a.why}`;
    if(out)out.textContent=msg;render();
-   if(voiceEnabled&&window.speechSynthesis){try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(agree?`Análisis manual: ambos motores coinciden, ${lab(a.kind)}.`:`Análisis manual: motor ${lab(a.kind)}, multi temporalidad ${lab(m.kind)}.`);u.lang='es-CL';window.speechSynthesis.speak(u);}catch(_){}}
+   if(voiceEnabled&&window.speechSynthesis){try{window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(`Análisis manual de barrido y reversión: ${lab(a.kind)}.`);u.lang='es-CL';window.speechSynthesis.speak(u);}catch(_){}}
  });
- $('fxPair')?.addEventListener('change',()=>{connect();mtfConnect();});$('fxGranularity')?.addEventListener('change',connect);window.addEventListener('resize',draw);loadHistory();connect();mtfConnect();
+ $('fxPair')?.addEventListener('change',()=>{connect();loadHistory();});$('fxGranularity')?.addEventListener('change',()=>{connect();loadHistory();});window.addEventListener('resize',draw);loadHistory();connect();setInterval(refreshCloudHistory,60000);
 })();
 </script>
 
 </body>
 </html>
-
-
-
 
 
 
