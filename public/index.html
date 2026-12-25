@@ -16,10 +16,33 @@ small{color:#8fabbf}
 </style></head><body>
 <header>
 <strong>TENDENCIA PRO · RECHAZO DEL CANAL</strong>
-<select id="par">
-<option value="cryETHUSD">ETH/USD</option><option value="cryBTCUSD">BTC/USD</option>
-<option value="frxEURUSD">EUR/USD</option><option value="frxGBPUSD">GBP/USD</option>
-<option value="R_100">Volatility 100</option></select>
+<select id="par" aria-label="Par de divisas">
+<option value="frxEURUSD" selected>EUR/USD</option>
+<option value="frxGBPUSD">GBP/USD</option>
+<option value="frxEURGBP">EUR/GBP</option>
+<option value="frxEURAUD">EUR/AUD</option>
+<option value="frxEURCAD">EUR/CAD</option>
+<option value="frxEURCHF">EUR/CHF</option>
+<option value="frxEURJPY">EUR/JPY</option>
+<option value="frxEURNZD">EUR/NZD</option>
+<option value="frxGBPAUD">GBP/AUD</option>
+<option value="frxGBPCAD">GBP/CAD</option>
+<option value="frxGBPCHF">GBP/CHF</option>
+<option value="frxGBPJPY">GBP/JPY</option>
+<option value="frxGBPNZD">GBP/NZD</option>
+<option value="frxAUDCAD">AUD/CAD</option>
+<option value="frxAUDCHF">AUD/CHF</option>
+<option value="frxAUDJPY">AUD/JPY</option>
+<option value="frxAUDNZD">AUD/NZD</option>
+<option value="frxAUDUSD">AUD/USD</option>
+<option value="frxNZDJPY">NZD/JPY</option>
+<option value="frxNZDUSD">NZD/USD</option>
+<option value="frxUSDCAD">USD/CAD</option>
+<option value="frxUSDCHF">USD/CHF</option>
+<option value="frxUSDJPY">USD/JPY</option>
+<option value="frxUSDMXN">USD/MXN</option>
+<option value="frxUSDPLN">USD/PLN</option>
+</select>
 <select id="tf"><option value="60">1 min</option><option value="300">5 min</option></select>
 <button id="son">Sonido: no</button>
 <span id="fuente">Conectando…</span>
@@ -27,7 +50,7 @@ small{color:#8fabbf}
 <canvas id="c"></canvas>
 <footer>
 <span id="estado"></span><span id="senal"></span><span id="marca"></span>
-<small>Principal: la mecha puede tocar una de las 3 líneas; la vela debe cerrar dentro del canal. EMA y barrido suman puntos. El historial no garantiza la próxima vela.</small>
+<small>Principal: la mecha puede tocar una de las 3 líneas; la vela debe cerrar dentro del canal. EMA, barrido, BOS/CHoCH, FVG, retesteo, patrón de vela, breaker y doble suelo/techo pueden sumar un punto cada uno, solo si hay rechazo del canal. El historial no garantiza la próxima vela.</small>
 </footer>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
@@ -65,20 +88,44 @@ function canal(a){ // regresión lineal de los cierres
 function rechazoCanal(j,e9,e21){
  if(j<40)return null;
  const base=canal(V.slice(j-40,j)),x=40,levels=[{name:'superior',k:2},{name:'central',k:0},{name:'inferior',k:-2}].map(q=>({...q,price:base.b+base.m*x+q.k*base.s}));
- const c=V[j];
- const touched=levels.filter(q=>c.l<=q.price&&c.h>=q.price);
+ const c=V[j],prev=V[j-1],touched=levels.filter(q=>c.l<=q.price&&c.h>=q.price);
  if(!touched.length)return null;
  // La mecha puede tocar/cruzar la línea, pero el cierre debe quedar dentro del canal.
  const top=levels[0].price,bottom=levels[2].price,closeInside=c.c<=top&&c.c>=bottom;
  if(!closeInside)return null;
  // El canal ascendente busca rechazo bajista; el descendente, rebote alcista.
- const down=base.m>0&&c.c<c.o;
- const up=base.m<0&&c.c>c.o;
+ const down=base.m>0&&c.c<c.o,up=base.m<0&&c.c>c.o;
  if(!down&&!up)return null;
- const dir=down?-1:1,level=touched[0];
- const emaCross=dir>0?e9[j]>e21[j]&&e9[j-1]<=e21[j-1]:e9[j]<e21[j]&&e9[j-1]>=e21[j-1];
- const look=V.slice(j-3,j),sweep=down?c.h>Math.max(...look.map(v=>v.h))&&c.c<c.o: c.l<Math.min(...look.map(v=>v.l))&&c.c>c.o;
- return{dir,level:level.name,price:level.price,slope:base.m,emaPoint:emaCross?1:0,sweepPoint:sweep?1:0,points:1+(emaCross?1:0)+(sweep?1:0),epoch:c.t};
+ const dir=down?-1:1,level=touched[0],prior=V.slice(Math.max(0,j-20),j),last5=V.slice(Math.max(0,j-5),j),last3=V.slice(Math.max(0,j-3),j);
+ const range=c.h-c.l,body=Math.abs(c.c-c.o),strong=range>0&&body/range>=.55;
+ const emaAligned=dir>0?e9[j]>e21[j]:e9[j]<e21[j];
+ const priorHigh=Math.max(...prior.map(v=>v.h)),priorLow=Math.min(...prior.map(v=>v.l));
+ const sweep=dir<0?c.h>priorHigh&&c.c<priorHigh:c.l<priorLow&&c.c>priorLow;
+ // V24 structure point: strong close breaking the preceding five-bar structure; reversal of the prior three closes is CHoCH.
+ const bos=dir<0?strong&&last5.length===5&&c.c<Math.min(...last5.map(v=>v.l)):strong&&last5.length===5&&c.c>Math.max(...last5.map(v=>v.h));
+ const choch=bos&&(dir<0?last3.length===3&&last3[0].c<last3[1].c&&last3[1].c<last3[2].c:last3.length===3&&last3[0].c>last3[1].c&&last3[1].c>last3[2].c);
+ const prevRange=prev.h-prev.l;
+ const fvg=dir<0?c.h<V[j-2].l&&V[j-2].l-c.h>prevRange*.10:c.l>V[j-2].h&&c.l-V[j-2].h>prevRange*.10;
+ const resistance=Math.max(...V.slice(Math.max(0,j-21),j-1).map(v=>v.h)),support=Math.min(...V.slice(Math.max(0,j-21),j-1).map(v=>v.l));
+ const retest=dir<0?prev.c<support&&c.h>=support&&c.c<support:prev.c>resistance&&c.l<=resistance&&c.c>resistance;
+ const bullish=dir>0,prevBear=prev.c<prev.o,prevBull=prev.c>prev.o;
+ const engulf=bullish?prevBear&&c.c>c.o&&c.o<=prev.c&&c.c>=prev.o:prevBull&&c.c<c.o&&c.o>=prev.c&&c.c<=prev.o;
+ const upper=c.h-Math.max(c.o,c.c),lower=Math.min(c.o,c.c)-c.l;
+ const pin=bullish?range>0&&lower>=range*.60&&upper<=range*.20&&c.c>c.l+range*.60:range>0&&upper>=range*.60&&lower<=range*.20&&c.c<c.l+range*.40;
+ const hammer=range>0&&body>0&&(bullish?lower>=2*body&&upper<=body:upper>=2*body&&lower<=body);
+ const p2=V[j-2],p3=V[j-3],p4=V[j-4];
+ const star=bullish?p3.c<p3.o&&p2.h-p2.l>0&&Math.abs(p2.c-p2.o)<(p2.h-p2.l)*.35&&c.c>c.o&&c.c>(p3.o+p3.c)/2:p3.c>p3.o&&p2.h-p2.l>0&&Math.abs(p2.c-p2.o)<(p2.h-p2.l)*.35&&c.c<c.o&&c.c<(p3.o+p3.c)/2;
+ const threeBars=bullish?c.c>c.o&&p2.c>p2.o&&p3.c>p3.o&&c.c>p2.c&&p2.c>p3.c:c.c<c.o&&p2.c<p2.o&&p3.c<p3.o&&c.c<p2.c&&p2.c<p3.c;
+ const candlePattern=engulf||pin||hammer||star||threeBars;
+ const breaker=bullish?strong&&c.c>prev.h&&prevBear:strong&&c.c<prev.l&&prevBull;
+ const avgRange=last5.reduce((sum,v)=>sum+v.h-v.l,0)/Math.max(1,last5.length),tol=avgRange*.25;
+ const pivotA=V[j-2],pivotB=V[j-7],topA=pivotA.h>V[j-3].h&&pivotA.h>V[j-1].h,topB=pivotB.h>V[j-8].h&&pivotB.h>V[j-6].h;
+ const botA=pivotA.l<V[j-3].l&&pivotA.l<V[j-1].l,botB=pivotB.l<V[j-8].l&&pivotB.l<V[j-6].l;
+ const doubleLevel=bullish?botA&&botB&&Math.abs(pivotA.l-pivotB.l)<=tol:topA&&topB&&Math.abs(pivotA.h-pivotB.h)<=tol;
+ const confluences={ema:emaAligned,sweep,bos,fvg,retest,candlePattern,breaker,doubleLevel};
+ const labels=[];if(emaAligned)labels.push('EMA');if(sweep)labels.push('barrido');if(bos)labels.push(choch?'CHoCH':'BOS');if(fvg)labels.push('FVG');if(retest)labels.push('retest');if(candlePattern)labels.push('patrón de vela');if(breaker)labels.push('breaker');if(doubleLevel)labels.push(bullish?'doble suelo':'doble techo');
+ const points=1+Object.values(confluences).filter(Boolean).length;
+ return{dir,level:level.name,price:level.price,slope:base.m,confluences,labels,points,epoch:c.t};
 }
 function dibujar(){
  const r=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
@@ -117,8 +164,8 @@ function dibujar(){
  const u=a[N-1];linea([[0,Y(u.c)],[W-der,Y(u.c)]],'#ffd166',1,[2,2]);x.fillStyle='#ffd166';x.fillText(u.c.toFixed(dec),W-der+6,Y(u.c)+4);
  const fuerza=C.m*R/(C.s||1);
  $('estado').textContent=Math.abs(fuerza)<1.5?'Canal lateral':fuerza>0?'Canal ascendente':'Canal descendente';
- $('senal').innerHTML=señal?(señal.dir>0?`<b class="g">RECHAZO ${señal.level.toUpperCase()} · POSIBLE ALZA · ${señal.points}/3 puntos</b>`:`<b class="p">RECHAZO ${señal.level.toUpperCase()} · POSIBLE BAJA · ${señal.points}/3 puntos</b>`):'Esperando toque de una línea y cierre dentro del canal';
- $('marca').innerHTML=`Backtest rechazo canal: <b class="g">${g} aciertos</b> / <b class="p">${p} fallos</b>${g+p?' ('+Math.round(g*100/(g+p))+'%)':''} · ${aciertosExtra} confluencias EMA/barrido`;
+ $('senal').innerHTML=señal?(señal.dir>0?`<b class="g">RECHAZO ${señal.level.toUpperCase()} · POSIBLE ALZA · ${señal.points}/9 puntos${señal.labels.length?` · + ${señal.labels.join(", ")}`:""}</b>`:`<b class="p">RECHAZO ${señal.level.toUpperCase()} · POSIBLE BAJA · ${señal.points}/9 puntos${señal.labels.length?` · + ${señal.labels.join(", ")}`:""}</b>`):'Esperando toque de una línea y cierre dentro del canal';
+ $('marca').innerHTML=`Backtest rechazo canal: <b class="g">${g} aciertos</b> / <b class="p">${p} fallos</b>${g+p?' ('+Math.round(g*100/(g+p))+'%)':''} · confluencias: EMA, barrido, BOS/CHoCH, FVG, retesteo, patrón de vela, breaker, doble suelo/techo`;
 }
 let au;
 function pitar(){const o=au.createOscillator();o.connect(au.destination);o.frequency.value=880;o.start();o.stop(au.currentTime+.2)}
@@ -127,5 +174,3 @@ $('par').onchange=$('tf').onchange=()=>conectar();
 addEventListener('resize',dibujar);
 conectar();
 </script></body></html>
-
-
